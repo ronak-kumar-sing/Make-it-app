@@ -6,7 +6,8 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 
-const API_KEY = 'AIzaSyAr-3cbGf4Iz_c9z1Mn5ax0bbbLYERmpOM';
+// Never hard-code the key. Set it in .env.local (see .env.example).
+const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 const genAI = new GoogleGenerativeAI(API_KEY);
 
 // Available models for fallback strategy
