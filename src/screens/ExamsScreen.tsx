@@ -1,322 +1,138 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { differenceInDays, format, isPast } from 'date-fns';
-import { useContext, useEffect, useState } from 'react';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { differenceInCalendarDays, format } from 'date-fns';
+import { useContext, useState } from 'react';
 import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
-import * as NotificationService from '../services/NotificationService';
+import { dayKey, examDay, isExamPast } from '../state/dates';
+import type { Exam } from '../state/types';
 
-// Define types
-interface Exam {
-  id: string;
+interface ExamForm {
+  id?: string;
   title: string;
   description: string;
   subject: string;
-  date: string;
-  time: string;
+  date: Date;
+  startTime: string;
+  endTime: string;
   location: string;
   completed: boolean;
-  startTime?: string;
-  endTime?: string;
-  createdAt?: string;
 }
+
+const emptyForm = (): ExamForm => {
+  const now = new Date();
+  return {
+    title: '',
+    description: '',
+    subject: '',
+    date: now,
+    startTime: format(now, 'HH:mm'),
+    endTime: format(new Date(now.getTime() + 60 * 60 * 1000), 'HH:mm'),
+    location: '',
+    completed: false,
+  };
+};
+
+/** The time pickers work with Date objects, the saved exam with "HH:mm". */
+const timeToDate = (time: string): Date => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const date = new Date();
+  date.setHours(hours || 0, minutes || 0, 0, 0);
+  return date;
+};
 
 const ExamsScreen = () => {
   const { theme, isDark } = useTheme();
-  const { exams, subjects, addExam, updateExam, deleteExam, settings } = useContext(AppContext);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-
-  // Check if notifications are enabled
-  useEffect(() => {
-    const checkNotificationStatus = async () => {
-      const { status } = await NotificationService.checkPermissions();
-      setNotificationsEnabled(status === 'granted' && settings.notifications);
-    };
-
-    checkNotificationStatus();
-  }, [settings.notifications]);
+  const { exams, subjects, addExam, updateExam, deleteExam } = useContext(AppContext);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showStartTimePicker, setShowStartTimePicker] = useState(false);
   const [showEndTimePicker, setShowEndTimePicker] = useState(false);
+  const [newExam, setNewExam] = useState<ExamForm>(emptyForm);
 
-  const [newExam, setNewExam] = useState<Partial<Exam> & { date: Date, startTimeDate?: Date, endTimeDate?: Date }>({
-    title: '',
-    description: '',
-    subject: '',
-    date: new Date(),
-    time: '09:00',
-    startTimeDate: new Date(),
-    endTimeDate: new Date(new Date().getTime() + 60 * 60 * 1000), // Default end time 1 hour after start
-    startTime: format(new Date(), 'HH:mm'),
-    endTime: format(new Date(new Date().getTime() + 60 * 60 * 1000), 'HH:mm'),
-    location: '',
-    completed: false,
-  });
+  // Upcoming first (soonest at the top), then past ones.
+  const sortedExams = [...exams].sort(
+    (a, b) => Number(isExamPast(a)) - Number(isExamPast(b)) || examDay(a).getTime() - examDay(b).getTime(),
+  );
 
-  // Sort exams by date (upcoming first, then past)
-  const sortedExams = [...exams].sort((a, b) => {
-    const dateA = new Date(a.date);
-    const dateB = new Date(b.date);
-
-    // If one is past and one is upcoming, upcoming comes first
-    if (isPast(dateA) && !isPast(dateB)) return 1;
-    if (!isPast(dateA) && isPast(dateB)) return -1;
-
-    // Otherwise sort by date
-    return dateA.getTime() - dateB.getTime();
-  });
-
-  // Group exams by upcoming/past
-  const upcomingExams = sortedExams.filter(exam => !isPast(new Date(exam.date)));
-  const pastExams = sortedExams.filter(exam => isPast(new Date(exam.date)));
-
-  // Handle date change
-  const onDateChange = (event: any, selectedDate?: Date) => {
-    const currentDate = selectedDate || newExam.date;
+  const onDateChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
     setShowDatePicker(false);
-    setNewExam({ ...newExam, date: currentDate });
+    if (selectedDate) setNewExam({ ...newExam, date: selectedDate });
   };
 
-  // Handle start time change
-  const onStartTimeChange = (event: any, selectedTime?: Date) => {
-    const currentTime = selectedTime || newExam.startTimeDate;
+  const onStartTimeChange = (_event: DateTimePickerEvent, selected?: Date) => {
     setShowStartTimePicker(false);
-    setNewExam({
-      ...newExam,
-      startTimeDate: currentTime,
-      startTime: format(currentTime, 'HH:mm')
-    });
+    if (selected) setNewExam({ ...newExam, startTime: format(selected, 'HH:mm') });
   };
 
-  // Handle end time change
-  const onEndTimeChange = (event: any, selectedTime?: Date) => {
-    const currentTime = selectedTime || newExam.endTimeDate;
+  const onEndTimeChange = (_event: DateTimePickerEvent, selected?: Date) => {
     setShowEndTimePicker(false);
-    setNewExam({
-      ...newExam,
-      endTimeDate: currentTime,
-      endTime: format(currentTime, 'HH:mm')
-    });
+    if (selected) setNewExam({ ...newExam, endTime: format(selected, 'HH:mm') });
   };
 
-  // Format date for display
-  const formatDate = (dateString: string): string => {
-    const date = new Date(dateString);
-    return format(date, 'EEEE, MMMM d, yyyy');
+  const formatDate = (date: string): string => format(examDay({ date }), 'EEEE, MMMM d, yyyy');
+
+  const getDaysUntil = (date: string): string => {
+    const days = differenceInCalendarDays(examDay({ date }), new Date());
+    if (days < 0) return 'Past';
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Tomorrow';
+    return `${days} days`;
   };
 
-  // Calculate days until exam
-  const getDaysUntil = (dateString: string): string => {
-    const date = new Date(dateString);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const days = differenceInDays(date, today);
-
-    if (days < 0) {
-      return 'Past';
-    } else if (days === 0) {
-      return 'Today';
-    } else if (days === 1) {
-      return 'Tomorrow';
-    } else {
-      return `${days} days`;
-    }
-  };
-
-  // Save new exam with notification
-  const saveExam = async () => {
-    if (!newExam.title) {
+  const saveExam = () => {
+    if (!newExam.title.trim()) {
       Alert.alert('Please enter a title for the exam.');
       return;
     }
-
-    // Convert Date object to string for storage
-    const examToSave = {
-      ...newExam,
-      date: format(newExam.date, 'yyyy-MM-dd')
-    };
-
-    try {
-      // Save the exam
-      if (newExam.id) {
-        // Update existing exam
-        updateExam(newExam.id, examToSave);
-
-        // Handle notification for updated exam if notifications are enabled
-        if (notificationsEnabled && !newExam.completed && newExam.id) {
-          // First cancel any existing notifications for this exam
-          await NotificationService.cancelExamReminders(newExam.id);
-
-          // Then schedule new notifications if the exam is in the future
-          if (!isPast(newExam.date)) {
-            await NotificationService.scheduleExamReminder({
-              ...examToSave,
-              id: newExam.id
-            } as Exam);
-          }
-        } else if (newExam.completed && newExam.id) {
-          // If exam is marked as completed, cancel any notifications
-          await NotificationService.cancelExamReminders(newExam.id);
-        }
-      } else {
-        // Create new exam - remove id since it should be generated by addExam
-        const { id, startTimeDate, endTimeDate, ...newExamData } = examToSave;
-
-        // Call addExam with required properties only
-        const createdExam = addExam({
-          title: newExamData.title,
-          description: newExamData.description || '',
-          subject: newExamData.subject || '',
-          date: newExamData.date,
-          time: newExamData.time || '',
-          location: newExamData.location || '',
-          startTime: newExamData.startTime || '',
-          endTime: newExamData.endTime || '',
-        });
-
-        // Schedule notification for new exam if enabled and in the future
-        if (notificationsEnabled && !isPast(newExam.date) && createdExam && typeof createdExam === 'object' && 'id' in createdExam) {
-          await NotificationService.scheduleExamReminder(createdExam as Exam);
-        }
-      }
-
-      // Reset form and close modal
-      setModalVisible(false);
-      setNewExam({
-        title: '',
-        description: '',
-        subject: '',
-        date: new Date(),
-        time: '09:00',
-        startTimeDate: new Date(),
-        endTimeDate: new Date(new Date().getTime() + 60 * 60 * 1000),
-        startTime: format(new Date(), 'HH:mm'),
-        endTime: format(new Date(new Date().getTime() + 60 * 60 * 1000), 'HH:mm'),
-        location: '',
-        completed: false,
-      });
-    } catch (error) {
-      console.error("Error saving exam:", error);
-      Alert.alert("Error", "Failed to save exam. Please try again.");
-    }
+    const { id, date, ...fields } = newExam;
+    const exam = { ...fields, date: dayKey(date) };
+    if (id) updateExam(id, exam);
+    else addExam(exam);
+    setModalVisible(false);
   };
 
-  // Delete an exam and cancel its notifications
   const confirmDeleteExam = (id: string) => {
-    Alert.alert(
-      'Delete Exam',
-      'Are you sure you want to delete this exam?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            // Cancel any notifications for this exam
-            await NotificationService.cancelExamReminders(id);
-            // Delete the exam
-            deleteExam(id);
-          },
-        },
-      ]
-    );
+    Alert.alert('Delete Exam', 'Are you sure you want to delete this exam?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteExam(id) },
+    ]);
   };
 
-  // Toggle exam completion and handle notifications
-  const toggleExamCompletion = async (id: string) => {
-    const exam = exams.find(e => e.id === id);
-    if (exam) {
-      const updatedExam = { ...exam, completed: !exam.completed };
-      updateExam(id, updatedExam);
-
-      // If exam is marked as completed, cancel notifications
-      if (!exam.completed) {
-        await NotificationService.cancelExamReminders(id);
-      } else {
-        // If exam is marked as incomplete and is in the future, reschedule notification
-        if (notificationsEnabled && !isPast(new Date(exam.date))) {
-          await NotificationService.scheduleExamReminder({ ...exam, completed: false });
-        }
-      }
-    }
+  const toggleExamCompletion = (id: string) => {
+    const exam = exams.find((e) => e.id === id);
+    if (exam) updateExam(id, { completed: !exam.completed });
   };
 
-  // Request notification permissions if needed
-  const ensureNotificationPermission = async () => {
-    if (!notificationsEnabled && settings.notifications) {
-      const { status } = await NotificationService.requestPermissionsAsync();
-      setNotificationsEnabled(status === 'granted');
-      return status === 'granted';
-    }
-    return notificationsEnabled;
-  };
-
-  // Updated openAddExamModal function
-  const openAddExamModal = async () => {
-    // If notifications are enabled in settings but permission is not granted,
-    // try to request permission when adding an exam
-    if (settings.notifications && !notificationsEnabled) {
-      await ensureNotificationPermission();
-    }
-
-    // Initialize with current time for start and one hour later for end
-    const startDate = new Date();
-    const endDate = new Date(startDate.getTime() + 60 * 60 * 1000); // 1 hour later
-
-    setNewExam({
-      title: '',
-      description: '',
-      subject: '',
-      date: new Date(),
-      time: '09:00',
-      startTimeDate: startDate,
-      endTimeDate: endDate,
-      startTime: format(startDate, 'HH:mm'),
-      endTime: format(endDate, 'HH:mm'),
-      location: '',
-      completed: false,
-    });
-
+  const openAddExamModal = () => {
+    setNewExam(emptyForm());
     setModalVisible(true);
   };
 
-  // Set up edit exam with time pickers
   const editExam = (item: Exam) => {
-    // Parse the times to create Date objects
-    const startTimeDate = item.startTime ? parseTimeString(item.startTime) : new Date();
-    const endTimeDate = item.endTime ? parseTimeString(item.endTime) : new Date(new Date().getTime() + 60 * 60 * 1000);
-
+    const blank = emptyForm();
     setNewExam({
-      ...item,
-      date: new Date(item.date),
-      startTimeDate,
-      endTimeDate,
-      startTime: item.startTime || format(startTimeDate, 'HH:mm'),
-      endTime: item.endTime || format(endTimeDate, 'HH:mm'),
+      id: item.id,
+      title: item.title,
+      description: item.description ?? '',
+      subject: item.subject ?? '',
+      date: examDay(item),
+      startTime: item.startTime || item.time || blank.startTime,
+      endTime: item.endTime || blank.endTime,
+      location: item.location ?? '',
+      completed: item.completed,
     });
     setModalVisible(true);
-  };
-
-  // Helper function to parse time string to Date object
-  const parseTimeString = (timeStr: string): Date => {
-    const date = new Date();
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    date.setHours(hours, minutes, 0, 0);
-    return date;
   };
 
   // Render an exam item
   const renderExamItem = ({ item }: { item: Exam }) => {
     const subjectColor = subjects.find(s => s.name === item.subject)?.color || '#607D8B';
     const daysUntil = getDaysUntil(item.date);
-    const isPastExam = isPast(new Date(item.date));
+    const isPastExam = isExamPast(item);
 
     return (
       <TouchableOpacity
@@ -339,7 +155,7 @@ const ExamsScreen = () => {
               {item.title}
             </Text>
             {item.subject && (
-              <View style={[styles.subjectTag, { backgroundColor: `${subjectColor}20` }]}>
+              <View style={[styles.subjectOption, { backgroundColor: `${subjectColor}20` }]}>
                 <Text style={[styles.subjectText, { color: subjectColor }]}>
                   {item.subject}
                 </Text>
@@ -562,7 +378,7 @@ const ExamsScreen = () => {
 
               {showStartTimePicker && (
                 <DateTimePicker
-                  value={newExam.startTimeDate || new Date()}
+                  value={timeToDate(newExam.startTime)}
                   mode="time"
                   display="default"
                   onChange={onStartTimeChange}
@@ -585,29 +401,12 @@ const ExamsScreen = () => {
 
               {showEndTimePicker && (
                 <DateTimePicker
-                  value={newExam.endTimeDate || new Date()}
+                  value={timeToDate(newExam.endTime)}
                   mode="time"
                   display="default"
                   onChange={onEndTimeChange}
                 />
               )}
-
-              {/* Legacy Time Input - keeping for backward compatibility */}
-              <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>Legacy Time Format (optional)</Text>
-              <View style={[styles.input, {
-                backgroundColor: theme.background,
-                borderColor: theme.border,
-                borderWidth: 1
-              }]}>
-                <Ionicons name="hourglass-outline" size={20} color={theme.textSecondary} style={styles.inputIcon} />
-                <TextInput
-                  style={{ flex: 1, color: theme.text }}
-                  value={newExam.time}
-                  onChangeText={(text) => setNewExam({ ...newExam, time: text })}
-                  placeholder="e.g. 09:00"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
 
               {/* Location Input */}
               <Text style={[styles.inputLabel, { color: theme.textSecondary }]}>Location (optional)</Text>
@@ -861,7 +660,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     marginTop: -8,
   },
-  subjectTag: {
+  subjectOption: {
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 4,

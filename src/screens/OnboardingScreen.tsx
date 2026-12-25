@@ -23,39 +23,41 @@ const OnboardingScreen = () => {
 
   const onboardingData = [
     {
-      title: 'Welcome to StudyStreak',
+      title: 'Welcome to Make-it',
       description: 'Your personal study assistant to help you stay focused, organized and motivated.',
       image: require('../../assets/images/react-logo.png'),
-      icon: 'school-outline',
+      icon: 'school-outline' as const,
     },
     {
       title: 'Track Your Progress',
       description: 'Set goals, track your study sessions, and visualize your improvement over time.',
       image: require('../../assets/images/react-logo.png'),
-      icon: 'trending-up-outline',
+      icon: 'trending-up-outline' as const,
     },
     {
       title: 'Build Study Habits',
       description: 'Develop consistent study habits with our streak system and daily reminders.',
       image: require('../../assets/images/react-logo.png'),
-      icon: 'flame-outline',
+      icon: 'flame-outline' as const,
     },
     {
       title: 'Stay Organized',
       description: 'Manage tasks, exams, and study resources all in one place.',
       image: require('../../assets/images/react-logo.png'),
-      icon: 'folder-open-outline',
+      icon: 'folder-open-outline' as const,
     },
   ];
 
   const handleNext = () => {
     if (currentPage < onboardingData.length - 1) {
+      // Paging by swipe is off, so the button has to move the list itself.
+      scrollRef.current?.scrollTo({ x: (currentPage + 1) * width, animated: true });
       setCurrentPage(currentPage + 1);
     } else {
       // Navigate to main app
       navigation.reset({
         index: 0,
-        routes: [{ name: 'Main' }],
+        routes: [{ name: 'Main' as never }],
       });
     }
   };
@@ -63,7 +65,7 @@ const OnboardingScreen = () => {
   const handleSkip = () => {
     navigation.reset({
       index: 0,
-      routes: [{ name: 'Main' }],
+      routes: [{ name: 'Main' as never }],
     });
   };
 

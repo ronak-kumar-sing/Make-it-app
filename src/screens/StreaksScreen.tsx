@@ -34,7 +34,7 @@ const StreaksScreen = () => {
   const last7Days = getLast7Days();
 
   // Get total minutes for a date
-  const getMinutesForDay = (date) => {
+  const getMinutesForDay = (date: Date) => {
     const dateString = format(date, 'yyyy-MM-dd');
     return streaks.studyDays?.[dateString] || 0;
   };
@@ -130,7 +130,7 @@ const StreaksScreen = () => {
             Track your study consistency throughout the month
           </Text>
 
-          <StreakCalendar studyDays={streaks.studyDays} theme={theme} />
+          <StreakCalendar studyDays={streaks.studyDays} />
         </View>
 
         <View style={[styles.section, { backgroundColor: theme.card }]}>
@@ -141,7 +141,7 @@ const StreaksScreen = () => {
             <View style={styles.tipContent}>
               <Text style={[styles.tipTitle, { color: theme.text }]}>Consistency is Key</Text>
               <Text style={[styles.tipText, { color: theme.textSecondary }]}>
-                Study a little bit every day, even if it's just for 10-15 minutes.
+                Study a little bit every day, even if it&apos;s just for 10-15 minutes.
                 Regular practice leads to better retention and builds good habits.
               </Text>
             </View>

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useNavigation, useRoute, type NavigationProp, type RouteProp } from '@react-navigation/native';
 import { format, isPast, isToday, parseISO } from 'date-fns';
 import { useContext, useEffect, useState } from 'react';
 import {
@@ -16,10 +16,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import type { AppRoutes } from '../navigation';
+import type { Priority, Task } from '../state/types';
 
 const TaskDetailScreen = () => {
-  const route = useRoute();
-  const navigation = useNavigation();
+  const route = useRoute<RouteProp<AppRoutes, 'TaskDetail'>>();
+  const navigation = useNavigation<NavigationProp<AppRoutes>>();
   const { theme } = useTheme();
   const { taskId } = route.params;
   const { tasks, toggleTaskCompletion, updateTask, deleteTask } = useContext(AppContext);
@@ -29,7 +31,7 @@ const TaskDetailScreen = () => {
 
   // State for editing
   const [isEditing, setIsEditing] = useState(false);
-  const [editedTask, setEditedTask] = useState({});
+  const [editedTask, setEditedTask] = useState<Partial<Task>>({});
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
 
@@ -53,13 +55,13 @@ const TaskDetailScreen = () => {
   }
 
   // Format date for display
-  const formatDate = (dateString) => {
+  const formatDate = (dateString: string) => {
     const date = parseISO(dateString);
     return format(date, 'EEEE, MMMM d, yyyy');
   };
 
   // Format time for display
-  const formatTime = (timeString) => {
+  const formatTime = (timeString?: string) => {
     if (!timeString) return 'No time set';
 
     const [hours, minutes] = timeString.split(':').map(Number);
@@ -84,7 +86,7 @@ const TaskDetailScreen = () => {
   };
 
   // Get priority color
-  const getPriorityColor = (priority) => {
+  const getPriorityColor = (priority?: Priority) => {
     switch (priority) {
       case 'high':
         return theme.danger;
@@ -98,14 +100,14 @@ const TaskDetailScreen = () => {
   };
 
   // Handle date change
-  const onDateChange = (event, selectedDate) => {
-    const currentDate = selectedDate || parseISO(editedTask.dueDate);
+  const onDateChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    const currentDate = selectedDate ?? parseISO(editedTask.dueDate ?? task.dueDate);
     setShowDatePicker(false);
     setEditedTask(prev => ({ ...prev, dueDate: currentDate.toISOString() }));
   };
 
   // Handle time change
-  const onTimeChange = (event, selectedTime) => {
+  const onTimeChange = (_event: DateTimePickerEvent, selectedTime?: Date) => {
     setShowTimePicker(false);
     if (selectedTime) {
       const hours = selectedTime.getHours();
@@ -118,7 +120,7 @@ const TaskDetailScreen = () => {
 
   // Handle task update
   const handleSaveChanges = () => {
-    if (!editedTask.title.trim()) {
+    if (!editedTask.title?.trim()) {
       Alert.alert('Error', 'Please enter a task title');
       return;
     }
@@ -163,6 +165,8 @@ const TaskDetailScreen = () => {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
@@ -170,7 +174,9 @@ const TaskDetailScreen = () => {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={[styles.editButton, { backgroundColor: isEditing ? theme.primary : 'transparent' }]}
-            onPress={() => setIsEditing(!isEditing)}
+            onPress={() => (isEditing ? handleSaveChanges() : setIsEditing(true))}
+            accessibilityRole="button"
+            accessibilityLabel={isEditing ? 'Save changes' : 'Edit task'}
           >
             <Ionicons
               name={isEditing ? "checkmark" : "create-outline"}
@@ -182,6 +188,8 @@ const TaskDetailScreen = () => {
           <TouchableOpacity
             style={styles.deleteButton}
             onPress={handleDeleteTask}
+            accessibilityRole="button"
+            accessibilityLabel="Delete task"
           >
             <Ionicons name="trash-outline" size={24} color={theme.danger} />
           </TouchableOpacity>
@@ -232,24 +240,6 @@ const TaskDetailScreen = () => {
                     {status.text}
                   </Text>
                 </View>
-
-                {(status.text === 'Overdue' || status.text === 'Due today') && !task.completed && (
-                  <Text style={[styles.archiveInfo, { color: theme.textSecondary }]}>
-                    Note: This task will be automatically archived when completed
-                  </Text>
-                )}
-
-                {(status.text === 'Overdue' || status.text === 'Due today') && !task.completed && (
-                  <Text style={[styles.archiveInfo, { color: theme.textSecondary }]}>
-                    Note: This task will be automatically archived when completed
-                  </Text>
-                )}
-
-                {task.completed && (status.text === 'Overdue' || status.text === 'Due today') && (
-                  <Text style={[styles.archiveInfo, { color: theme.warning }]}>
-                    This task will be automatically archived soon
-                  </Text>
-                )}
               </View>
             </View>
 
@@ -325,46 +315,6 @@ const TaskDetailScreen = () => {
                 </>
               )}
             </View>
-
-            {/* Task History Section */}
-            {task.history && task.history.length > 0 && (
-              <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Ionicons name="git-branch-outline" size={20} color={theme.textSecondary} />
-                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>Task History</Text>
-                </View>
-
-                <View style={styles.historyContainer}>
-                  {task.history.slice().reverse().map((entry, index) => (
-                    <View key={index} style={styles.historyItem}>
-                      <View style={[styles.historyDot, { backgroundColor: theme.primary }]} />
-                      <View style={[styles.historyContent, { backgroundColor: theme.card }]}>
-                        <Text style={[styles.historyDate, { color: theme.textSecondary }]}>
-                          {format(parseISO(entry.timestamp), 'MMM d, yyyy - h:mm a')}
-                        </Text>
-                        <Text style={[styles.historyChanges, { color: theme.text }]}>
-                          {entry.changes.split(',').join(', ')}
-                        </Text>
-                        {typeof entry.progress === 'number' && (
-                          <View style={[styles.miniProgressContainer, { backgroundColor: theme.border }]}>
-                            <View style={[styles.miniProgress, { width: `${entry.progress}%`, backgroundColor: theme.primary }]} />
-                            <Text style={[styles.miniProgressText, { color: theme.textSecondary }]}>{entry.progress}% complete</Text>
-                          </View>
-                        )}
-                        {entry.completed !== undefined && (
-                          <Text style={[
-                            styles.historyStatus,
-                            { color: entry.completed ? theme.success : theme.warning }
-                          ]}>
-                            {entry.completed ? 'Marked as completed' : 'Marked as incomplete'}
-                          </Text>
-                        )}
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
           </>
         ) : (
           // Edit Mode
@@ -487,7 +437,7 @@ const TaskDetailScreen = () => {
               >
                 <Ionicons name="calendar-outline" size={20} color={theme.primary} />
                 <Text style={[styles.dateButtonText, { color: theme.primary }]}>
-                  {formatDate(editedTask.dueDate)}
+                  {formatDate(editedTask.dueDate ?? task.dueDate)}
                 </Text>
               </TouchableOpacity>
 
@@ -506,7 +456,7 @@ const TaskDetailScreen = () => {
 
               {showDatePicker && (
                 <DateTimePicker
-                  value={parseISO(editedTask.dueDate)}
+                  value={parseISO(editedTask.dueDate ?? task.dueDate)}
                   mode="date"
                   display="default"
                   onChange={onDateChange}
@@ -516,7 +466,7 @@ const TaskDetailScreen = () => {
               {showTimePicker && (
                 <DateTimePicker
                   value={editedTask.dueTime ? (() => {
-                    const [hours, minutes] = editedTask.dueTime.split(':').map(Number);
+                    const [hours, minutes] = (editedTask.dueTime ?? '').split(':').map(Number);
                     const date = new Date();
                     date.setHours(hours, minutes, 0, 0);
                     return date;
@@ -635,12 +585,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginTop: 4,
   },
-  archiveInfo: {
-    fontSize: 12,
-    marginTop: 8,
-    fontStyle: 'italic',
-    alignSelf: 'flex-start',
-  },
   statusBadge: {
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -744,52 +688,6 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     fontSize: 16,
     fontWeight: 'bold',
-  },
-  historyContainer: {
-    marginTop: 8,
-  },
-  historyItem: {
-    flexDirection: 'row',
-    marginBottom: 16,
-  },
-  historyDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginRight: 12,
-    marginTop: 4,
-  },
-  historyContent: {
-    flex: 1,
-    borderRadius: 8,
-    padding: 12,
-  },
-  historyDate: {
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  historyChanges: {
-    fontSize: 14,
-    marginBottom: 8,
-  },
-  historyStatus: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  miniProgressContainer: {
-    height: 6,
-    borderRadius: 3,
-    marginBottom: 8,
-    overflow: 'hidden',
-  },
-  miniProgress: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  miniProgressText: {
-    fontSize: 12,
-    marginTop: 4,
-    marginBottom: 4,
   },
 });
 

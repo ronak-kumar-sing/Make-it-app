@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { isFuture, isPast, isToday, parseISO } from 'date-fns';
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import { addDays, endOfDay, isFuture, isPast, isToday, parseISO, startOfDay } from 'date-fns';
 import { useContext, useState } from 'react';
 import {
   FlatList,
@@ -14,9 +14,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import TaskItem from '../components/TaskItem';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import type { AppRoutes } from '../navigation';
+import type { Task } from '../state/types';
 
 const TasksScreen = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<NavigationProp<AppRoutes>>();
   const { theme } = useTheme();
   const { tasks, updateTask, toggleTaskCompletion, settings } = useContext(AppContext);
   const [filter, setFilter] = useState('all');
@@ -54,11 +56,9 @@ const TasksScreen = () => {
         return !task.completed && task.progress && task.progress > 0 && task.progress < 100;
       case 'priority':
         return !task.completed && task.priority === 'high';
-      case 'thisWeek': {
-        const weekEnd = new Date();
-        weekEnd.setDate(now.getDate() + (7 - now.getDay()));
-        return !task.completed && dueDate <= weekEnd && dueDate >= now;
-      }
+      case 'thisWeek':
+        // Today through the coming Sunday, whatever time the task was created.
+        return !task.completed && dueDate >= startOfDay(now) && dueDate <= endOfDay(addDays(now, 7 - now.getDay()));
       case 'archived':
         return task.archived;
       case 'all':
@@ -78,7 +78,7 @@ const TasksScreen = () => {
 
     acc[subject].push(task);
     return acc;
-  }, {});
+  }, {} as Record<string, Task[]>);
 
   // Convert to array format for FlatList
   const sections = Object.keys(groupedTasks).map(subject => ({
@@ -99,12 +99,16 @@ const TasksScreen = () => {
           <TouchableOpacity
             style={[styles.filterSettingsButton, { backgroundColor: theme.primaryLight }]}
             onPress={() => navigation.navigate('Settings', { section: 'taskFilters' })}
+            accessibilityRole="button"
+            accessibilityLabel="Task filter settings"
           >
             <Ionicons name="options-outline" size={22} color={theme.primary} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.addButton, { backgroundColor: theme.primary }]}
             onPress={() => navigation.navigate('AddTask')}
+            accessibilityRole="button"
+            accessibilityLabel="Add task"
           >
             <Ionicons name="add" size={24} color="#FFFFFF" />
           </TouchableOpacity>
@@ -293,7 +297,6 @@ const TasksScreen = () => {
                   onPress={() => navigation.navigate('TaskDetail', { taskId: task.id })}
                   updateTask={updateTask}
                   toggleCompletion={() => toggleTaskCompletion(task.id)}
-                  theme={theme}
                 />
               ))}
             </View>

@@ -1,311 +1,110 @@
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Slider from '@react-native-community/slider';
 import { format } from 'date-fns';
 import { useContext, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import NotificationPermissionDialog from '../components/NotificationPermissionDialog';
-import NotificationSettingsModal from '../components/NotificationSettingsModal';
+import ApiKeySection from '../components/ApiKeySection';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
-import * as NotificationService from '../services/NotificationService';
-import { verifyDataIntegrity } from '../utils/DataIntegrity';
-import { forceSyncAllData } from '../utils/StorageSync';
+import { deleteApiKey } from '../services/apiKey';
+import type { Settings } from '../state/types';
 
-const SettingsScreen = ({ navigation }) => {
-  const {
-    settings,
-    updateSettings,
-    exportData,
-    importData,
-    archiveOldTasks,
-    lastBackup,
-    stats
-  } = useContext(AppContext);
-
+const SettingsScreen = () => {
+  const { settings, updateSettings, exportData, importData, archiveOldTasks, lastBackup, resetData } =
+    useContext(AppContext);
   const { theme, isDark, toggleTheme, themeMode, setThemeMode } = useTheme();
 
-  // Add state for sync operation
-  const [isSyncing, setIsSyncing] = useState(false);
+  // Edits are held here until "Save Settings" is pressed.
+  const [draft, setDraft] = useState<Settings>(settings);
+  // A restored or reset data set replaces the draft too.
+  const [savedSettings, setSavedSettings] = useState(settings);
+  if (settings !== savedSettings) {
+    setSavedSettings(settings);
+    setDraft(settings);
+  }
 
-  // Function to force sync all data
-  const handleForceSync = async () => {
-    try {
-      setIsSyncing(true);
+  const {
+    pomodoroLength,
+    shortBreakLength,
+    longBreakLength,
+    longBreakInterval,
+    dailyGoalMinutes,
+    weeklyTaskGoal,
+    notifications,
+    autoArchive,
+    archiveDays,
+    taskRetentionWeeks,
+    taskReminderMinutes,
+    enabledFilters,
+    prioritizeOverdue,
+  } = draft;
 
-      // First verify data integrity
-      await verifyDataIntegrity();
+  const setter =
+    <K extends keyof Settings>(key: K) =>
+    (value: Settings[K]) =>
+      setDraft((current) => ({ ...current, [key]: value }));
 
-      // Then force sync all data
-      await forceSyncAllData(stats, settings);
-
-      // Show success message
-      Alert.alert(
-        'Sync Complete',
-        'All app data has been synchronized successfully.',
-        [{ text: 'OK' }]
-      );
-    } catch (error) {
-      console.error('Error syncing data:', error);
-      Alert.alert(
-        'Sync Error',
-        'There was a problem syncing your data. Please try again.',
-        [{ text: 'OK' }]
-      );
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  // Local state for settings with auto-save
-  const [pomodoroLength, setPomodoroLength] = useState(settings.pomodoroLength);
-  const [shortBreakLength, setShortBreakLength] = useState(settings.shortBreakLength);
-  const [longBreakLength, setLongBreakLength] = useState(settings.longBreakLength);
-  const [longBreakInterval, setLongBreakInterval] = useState(settings.longBreakInterval);
-  const [dailyGoalMinutes, setDailyGoalMinutes] = useState(settings.dailyGoalMinutes);
-  const [weeklyTaskGoal, setWeeklyTaskGoal] = useState(settings.weeklyTaskGoal || 10);
-  const [notifications, setNotifications] = useState(settings.notifications);
-  const [focusMode, setFocusMode] = useState(settings.focusMode);
-  const [autoArchive, setAutoArchive] = useState(settings.autoArchive);
-  const [archiveDays, setArchiveDays] = useState(settings.archiveDays);
-  const [taskRetentionWeeks, setTaskRetentionWeeks] = useState(settings.taskRetentionWeeks || 7);
-  const [taskReminderMinutes, setTaskReminderMinutes] = useState(settings.taskReminderMinutes || 5);
-  const [privacyLock, setPrivacyLock] = useState(settings.privacyLock);
-
-  // Define wrapper functions that only update state without auto-saving
-  const handlePomodoroChange = (value: number) => {
-    setPomodoroLength(value);
-  };
-
-  const handleShortBreakChange = (value: number) => {
-    setShortBreakLength(value);
-  };
-
-  const handleLongBreakChange = (value: number) => {
-    setLongBreakLength(value);
-  };
-
-  const handleLongBreakIntervalChange = (value: number) => {
-    setLongBreakInterval(value);
-  };
-
-  const handleDailyGoalChange = (value: number) => {
-    setDailyGoalMinutes(value);
-  };
-
-  const handleWeeklyTaskGoalChange = (value: number) => {
-    setWeeklyTaskGoal(value);
-  };
-
-  // State for notification dialogs
-  const [showNotificationDialog, setShowNotificationDialog] = useState(false);
-  const [showNotificationSettings, setShowNotificationSettings] = useState(false);
-
-  const handleNotificationsChange = (value: boolean) => {
-    if (value) {
-      // If turning ON notifications, show the permission dialog
-      setShowNotificationDialog(true);
-    } else {
-      // If turning OFF notifications, just update the state
-      setNotifications(false);
-      // Cancel all scheduled notifications
-      NotificationService.cancelAllNotifications();
-    }
-  };
-
-  // Handle the result of the notification permission dialog
-  const handleNotificationPermissionResult = (granted: boolean) => {
-    setShowNotificationDialog(false);
-    setNotifications(granted);
-
-    if (granted) {
-      // Initialize notifications with current data
-      NotificationService.initializeNotifications(
-        true,
-        [], // tasks
-        [], // exams
-        {}, // streaks
-        stats.goalProgress.dailyStudyTime || 0,
-        settings.dailyGoalMinutes
-      );
-    }
-  };
-
-  const handleFocusModeChange = (value: boolean) => {
-    setFocusMode(value);
-  };
-
-  const handleAutoArchiveChange = (value: boolean) => {
-    setAutoArchive(value);
-  };
-
-  const handleArchiveDaysChange = (value: number) => {
-    setArchiveDays(value);
-  };
-
-  const handleTaskRetentionChange = (value: number) => {
-    setTaskRetentionWeeks(value);
-  };
-
-  const handleTaskReminderMinutesChange = (value: number) => {
-    setTaskReminderMinutes(value);
-  };
-
-  const handlePrivacyLockChange = (value: boolean) => {
-    setPrivacyLock(value);
-  };
-
-  // Task filter settings
-  const [enabledFilters, setEnabledFilters] = useState(settings.enabledFilters || {
-    today: true,
-    upcoming: true,
-    overdue: true,
-    ongoing: true,
-    thisWeek: true,
-    priority: true,
-    completed: true,
-    archived: false
-  });
-  const [prioritizeOverdue, setPrioritizeOverdue] = useState(settings.prioritizeOverdue !== false);
-
-  // Filters without auto-save
-  const handleFiltersChange = (newFilters: typeof enabledFilters) => {
-    setEnabledFilters(newFilters);
-  };
-
-  const handlePrioritizeOverdueChange = (value: boolean) => {
-    setPrioritizeOverdue(value);
-  };
+  const handlePomodoroChange = setter('pomodoroLength');
+  const handleShortBreakChange = setter('shortBreakLength');
+  const handleLongBreakChange = setter('longBreakLength');
+  const handleLongBreakIntervalChange = setter('longBreakInterval');
+  const handleDailyGoalChange = setter('dailyGoalMinutes');
+  const handleWeeklyTaskGoalChange = setter('weeklyTaskGoal');
+  const handleNotificationsChange = setter('notifications');
+  const handleAutoArchiveChange = setter('autoArchive');
+  const handleArchiveDaysChange = setter('archiveDays');
+  const handleTaskRetentionChange = setter('taskRetentionWeeks');
+  const handleTaskReminderMinutesChange = setter('taskReminderMinutes');
+  const handleFiltersChange = setter('enabledFilters');
+  const handlePrioritizeOverdueChange = setter('prioritizeOverdue');
 
   // Format date for display
-  const formatDate = (dateString: string | null | undefined): string => {
-    if (!dateString) return 'Never';
-    try {
-      return format(new Date(dateString), 'MMM d, yyyy, h:mm a');
-    } catch (err) {
-      return 'Invalid date';
-    }
-  };
+  const formatDate = (dateString: string): string => format(new Date(dateString), 'MMM d, yyyy, h:mm a');
 
-  // Handle data export
   const handleExport = async () => {
-    const success = await exportData();
-    if (success) {
-      Alert.alert('Success', 'Study data exported successfully.');
-    }
+    await exportData();
   };
 
-  // Handle data import
-  const handleImport = async () => {
-    Alert.alert(
-      'Import Data',
-      'Importing data will replace your current data. Continue?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
+  const handleImport = () => {
+    Alert.alert('Import Data', 'Importing a backup replaces your current data. Continue?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Import',
+        onPress: async () => {
+          if (await importData()) Alert.alert('Success', 'Your backup has been restored.');
         },
-        {
-          text: 'Import',
-          onPress: async () => {
-            const success = await importData();
-            if (success) {
-              Alert.alert('Success', 'Data imported successfully.');
-            }
-          },
-        },
-      ]
-    );
+      },
+    ]);
   };
 
-  // Handle archive old tasks
   const handleArchiveOldTasks = () => {
-    if (!autoArchive) {
-      Alert.alert(
-        'Archive Old Tasks',
-        `This will archive completed tasks older than ${archiveDays} days. Continue?`,
-        [
-          {
-            text: 'Cancel',
-            style: 'cancel',
-          },
-          {
-            text: 'Archive',
-            onPress: () => {
-              const count = archiveOldTasks(archiveDays);
-              Alert.alert('Tasks Archived', `${count} tasks have been archived.`);
-            },
-          },
-        ]
-      );
-    }
+    Alert.alert('Archive Old Tasks', `Archive completed tasks older than ${archiveDays} days, and past-due ones?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Archive',
+        onPress: () => Alert.alert('Tasks Archived', `${archiveOldTasks(archiveDays)} tasks have been archived.`),
+      },
+    ]);
   };
 
-  // Reset all app data
   const resetAppData = () => {
-    Alert.alert(
-      'Reset All Data',
-      'Are you sure you want to reset all app data? This action cannot be undone.',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
+    Alert.alert('Reset All Data', 'Delete all app data and the saved API key? This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reset',
+        style: 'destructive',
+        onPress: async () => {
+          await deleteApiKey();
+          resetData();
         },
-        {
-          text: 'Reset',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await AsyncStorage.clear();
-              Alert.alert(
-                'Data Reset',
-                'All app data has been reset. Please restart the app.',
-                [
-                  {
-                    text: 'OK',
-                    onPress: () => {
-                      // In a real app, you would restart the app here
-                    },
-                  },
-                ]
-              );
-            } catch (error) {
-              Alert.alert('Error', 'Failed to reset app data.');
-            }
-          },
-        },
-      ]
-    );
+      },
+    ]);
   };
 
-  // Save settings to context manually
   const saveSettings = () => {
-    updateSettings({
-      pomodoroLength,
-      shortBreakLength,
-      longBreakLength,
-      longBreakInterval,
-      dailyGoalMinutes,
-      weeklyTaskGoal,
-      notifications,
-      theme: isDark ? 'dark' : 'light',
-      focusMode,
-      autoArchive,
-      archiveDays,
-      taskRetentionWeeks,
-      taskReminderMinutes,
-      privacyLock,
-      enabledFilters,
-      prioritizeOverdue
-    });
-
-    // Show confirmation to the user
-    Alert.alert(
-      'Settings Saved',
-      'Your settings have been saved successfully.',
-      [{ text: 'OK' }]
-    );
+    updateSettings(draft);
+    Alert.alert('Settings Saved', 'Your settings have been saved.');
   };
 
   // Get theme mode text
@@ -320,20 +119,6 @@ const SettingsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Notification Permission Dialog */}
-      <NotificationPermissionDialog
-        visible={showNotificationDialog}
-        onClose={(granted: boolean) => handleNotificationPermissionResult(granted)}
-        theme={theme}
-      />
-
-      {/* Notification Settings Modal */}
-      <NotificationSettingsModal
-        visible={showNotificationSettings}
-        onClose={() => setShowNotificationSettings(false)}
-        theme={theme}
-      />
-
       <ScrollView>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.text }]}>Settings</Text>
@@ -727,26 +512,6 @@ const SettingsScreen = ({ navigation }) => {
 
           {notifications && (
             <>
-              <TouchableOpacity
-                style={[styles.actionButton, { backgroundColor: theme.primaryLight, marginTop: 4 }]}
-                onPress={() => setShowNotificationSettings(true)}
-              >
-                <Ionicons name="options-outline" size={20} color={theme.primary} />
-                <Text style={[styles.actionButtonText, { color: theme.primary }]}>Notification Settings</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.actionButton, { backgroundColor: theme.primaryLight, marginTop: 8 }]}
-                onPress={() => {
-                  // Test notification
-                  NotificationService.sendTimerCompletionNotification('test', 'Testing notifications');
-                  Alert.alert('Test Sent', 'A test notification has been sent. Check your notifications.');
-                }}
-              >
-                <Ionicons name="notifications-outline" size={20} color={theme.primary} />
-                <Text style={[styles.actionButtonText, { color: theme.primary }]}>Test Notifications</Text>
-              </TouchableOpacity>
-
               <View style={[styles.settingItem, { marginTop: 16 }]}>
                 <Text style={[styles.settingLabel, { color: theme.text }]}>
                   Task Reminder Time
@@ -777,36 +542,9 @@ const SettingsScreen = ({ navigation }) => {
             </>
           )}
 
-          <View style={styles.toggleItem}>
-            <Text style={[styles.toggleLabel, { color: theme.text }]}>Focus Mode</Text>
-            <Switch
-              trackColor={{ false: theme.border, true: theme.primary }}
-              thumbColor="#FFFFFF"
-              ios_backgroundColor={theme.border}
-              onValueChange={handleFocusModeChange}
-              value={focusMode}
-            />
-          </View>
-
-          <View style={styles.toggleItem}>
-            <Text style={[styles.toggleLabel, { color: theme.text }]}>Privacy Lock</Text>
-            <Switch
-              trackColor={{ false: theme.border, true: theme.primary }}
-              thumbColor="#FFFFFF"
-              ios_backgroundColor={theme.border}
-              onValueChange={handlePrivacyLockChange}
-              value={privacyLock}
-            />
-          </View>
-
-          <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: theme.primaryLight, marginTop: 8 }]}
-            onPress={() => navigation.navigate('PermissionsTest')}
-          >
-            <Ionicons name="shield-checkmark-outline" size={20} color={theme.primary} />
-            <Text style={[styles.actionButtonText, { color: theme.primary }]}>Manage App Permissions</Text>
-          </TouchableOpacity>
         </View>
+
+        <ApiKeySection />
 
         <View style={[styles.section, { backgroundColor: theme.card }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Data Management</Text>
@@ -823,7 +561,7 @@ const SettingsScreen = ({ navigation }) => {
           </View>
 
           <Text style={[styles.infoText, { color: theme.textSecondary }]}>
-            Note: Completed tasks that are past their due date will be automatically archived regardless of this setting
+            When on, completed tasks are archived a day later if they are past due or old enough.
           </Text>
 
           <View style={styles.settingItem}>
@@ -862,7 +600,6 @@ const SettingsScreen = ({ navigation }) => {
           <TouchableOpacity
             style={[styles.actionButton, { backgroundColor: theme.primaryLight }]}
             onPress={handleArchiveOldTasks}
-            disabled={autoArchive}
           >
             <Ionicons name="archive-outline" size={20} color={theme.primary} />
             <Text style={[styles.actionButtonText, { color: theme.primary }]}>Archive Old Tasks Now</Text>
@@ -891,21 +628,6 @@ const SettingsScreen = ({ navigation }) => {
           )}
 
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: theme.primaryLight }]}
-            onPress={handleForceSync}
-            disabled={isSyncing}
-          >
-            {isSyncing ? (
-              <ActivityIndicator size="small" color={theme.primary} />
-            ) : (
-              <Ionicons name="sync-outline" size={20} color={theme.primary} />
-            )}
-            <Text style={[styles.actionButtonText, { color: theme.primary }]}>
-              {isSyncing ? 'Syncing...' : 'Repair Data & Sync'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
             style={[styles.resetButton, { borderColor: theme.danger }]}
             onPress={resetAppData}
           >
@@ -917,7 +639,7 @@ const SettingsScreen = ({ navigation }) => {
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Developer Details</Text>
 
           <View style={styles.aboutContainer}>
-            <Text style={[styles.appName, { color: theme.primary }]}>StudyStreak</Text>
+            <Text style={[styles.appName, { color: theme.primary }]}>Make-it</Text>
             <Text style={[styles.versionText, { color: theme.textSecondary }]}>Version 1.0.0</Text>
 
             <Text style={[styles.developerName, { color: theme.text }]}>Ronak Kumar Singh</Text>

@@ -13,17 +13,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import type { Priority } from '../state/types';
 
 const AddTaskScreen = () => {
   const navigation = useNavigation();
-  const { addTask, subjects } = useContext(AppContext);
+  const { addTask } = useContext(AppContext);
   const { theme, isDark } = useTheme(); // Get isDark separately to avoid theme.isDark issues
 
   // Task state
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [subject, setSubject] = useState('');
-  const [priority, setPriority] = useState('medium');
+  const [priority, setPriority] = useState<Priority>('medium');
   const [dueDate, setDueDate] = useState(new Date());
   const [dueTime, setDueTime] = useState('');
   const [showDatePicker, setShowDatePicker] = useState(false);

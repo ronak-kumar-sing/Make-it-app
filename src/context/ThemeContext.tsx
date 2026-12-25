@@ -18,6 +18,8 @@ export type ThemeType = {
   warning: string;
   danger: string;
   buttonText: string; // Added new property
+  accent: string;
+  isDark: boolean;
   statusBar: 'light-content' | 'dark-content';
 };
 
@@ -37,6 +39,8 @@ export const lightTheme: ThemeType = {
   warning: '#FFC107',
   danger: '#F44336',
   buttonText: '#FFFFFF', // Added new value
+  accent: '#E8710A',
+  isDark: false,
   statusBar: 'dark-content',
 };
 
@@ -56,6 +60,8 @@ export const darkTheme: ThemeType = {
   warning: '#FFCA28',
   danger: '#EF5350',
   buttonText: '#FFFFFF', // Added new value
+  accent: '#FF8A65',
+  isDark: true,
   statusBar: 'light-content',
 };
 

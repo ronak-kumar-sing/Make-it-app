@@ -9,9 +9,7 @@ const AchievementsScreen = () => {
   const { achievements, stats, streaks } = useContext(AppContext);
   const { theme, isDark } = useTheme();
 
-  // Handle case where achievements may not be initialized
-  const unlockedAchievements = achievements?.unlocked || [];
-  const achievementProgress = achievements?.progress || {};
+  const unlockedAchievements = achievements.unlocked;
 
   // Define all achievements
   const achievementsList = [
@@ -19,90 +17,90 @@ const AchievementsScreen = () => {
       id: 'streak_3',
       title: '3-Day Streak',
       description: 'Maintain a study streak for 3 consecutive days',
-      icon: 'flame',
+      icon: 'flame' as const,
       color: '#FF9800',
-      progress: achievementProgress.streak_3 || streaks.current || 0,
+      progress: streaks.current,
       threshold: 3,
     },
     {
       id: 'streak_7',
       title: '7-Day Streak',
       description: 'Maintain a study streak for 7 consecutive days',
-      icon: 'flame',
+      icon: 'flame' as const,
       color: '#FF9800',
-      progress: achievementProgress.streak_7 || streaks.current || 0,
+      progress: streaks.current,
       threshold: 7,
     },
     {
       id: 'streak_14',
       title: '14-Day Streak',
       description: 'Maintain a study streak for 14 consecutive days',
-      icon: 'flame',
+      icon: 'flame' as const,
       color: '#FF9800',
-      progress: achievementProgress.streak_14 || streaks.current || 0,
+      progress: streaks.current,
       threshold: 14,
     },
     {
       id: 'streak_30',
       title: '30-Day Streak',
       description: 'Maintain a study streak for 30 consecutive days',
-      icon: 'flame',
+      icon: 'flame' as const,
       color: '#FF9800',
-      progress: achievementProgress.streak_30 || streaks.current || 0,
+      progress: streaks.current,
       threshold: 30,
     },
     {
       id: 'study_time_10h',
       title: '10 Hours of Study',
       description: 'Complete a total of 10 hours of focused study time',
-      icon: 'time',
+      icon: 'time' as const,
       color: '#2196F3',
-      progress: achievementProgress.study_time_10h || stats.totalStudyTime || 0,
+      progress: stats.totalStudyTime,
       threshold: 600, // 10 hours in minutes
     },
     {
       id: 'study_time_50h',
       title: '50 Hours of Study',
       description: 'Complete a total of 50 hours of focused study time',
-      icon: 'time',
+      icon: 'time' as const,
       color: '#2196F3',
-      progress: achievementProgress.study_time_50h || stats.totalStudyTime || 0,
+      progress: stats.totalStudyTime,
       threshold: 3000, // 50 hours in minutes
     },
     {
       id: 'tasks_completed_50',
       title: '50 Tasks Completed',
       description: 'Complete 50 study tasks',
-      icon: 'checkmark-circle',
+      icon: 'checkmark-circle' as const,
       color: '#4CAF50',
-      progress: achievementProgress.tasks_completed_50 || stats.tasksCompleted || 0,
+      progress: stats.tasksCompleted,
       threshold: 50,
     },
     {
       id: 'tasks_completed_100',
       title: '100 Tasks Completed',
       description: 'Complete 100 study tasks',
-      icon: 'checkmark-circle',
+      icon: 'checkmark-circle' as const,
       color: '#4CAF50',
-      progress: achievementProgress.tasks_completed_100 || stats.tasksCompleted || 0,
+      progress: stats.tasksCompleted,
       threshold: 100,
     },
     {
       id: 'sessions_completed_20',
       title: '20 Focus Sessions',
       description: 'Complete 20 focus sessions',
-      icon: 'timer',
+      icon: 'timer' as const,
       color: '#9C27B0',
-      progress: achievementProgress.sessions_completed_20 || stats.sessionsCompleted || 0,
+      progress: stats.sessionsCompleted,
       threshold: 20,
     },
     {
       id: 'sessions_completed_50',
       title: '50 Focus Sessions',
       description: 'Complete 50 focus sessions',
-      icon: 'timer',
+      icon: 'timer' as const,
       color: '#9C27B0',
-      progress: achievementProgress.sessions_completed_50 || stats.sessionsCompleted || 0,
+      progress: stats.sessionsCompleted,
       threshold: 50,
     },
   ];
@@ -129,11 +127,11 @@ const AchievementsScreen = () => {
 
     groups[category].push(achievement);
     return groups;
-  }, {});
+  }, {} as Record<string, typeof achievementsList>);
 
   // Calculate achievement stats
   const totalAchievements = achievementsList.length;
-  const unlockedCount = achievements?.unlocked?.length || 0;
+  const unlockedCount = unlockedAchievements.length;
   const achievementPercentage = Math.round((unlockedCount / totalAchievements) * 100);
 
   return (

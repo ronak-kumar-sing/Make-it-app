@@ -1,14 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import React, { useContext, useState } from 'react';
-import { Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Fragment, useContext, useState } from 'react';
+import { Alert, FlatList, Image, Linking, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AIResourceGenerator from '../components/AIResourceGenerator';
 import FormattedNoteViewer from '../components/FormattedNoteViewer';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { pickDocument } from '../services/files';
+import type { Resource } from '../state/types';
+
+type ResourceDraft = Omit<Resource, 'id' | 'createdAt'> & { id?: string };
+
+const emptyDraft: ResourceDraft = {
+  title: '',
+  description: '',
+  subject: '',
+  type: 'note',
+  content: '',
+  uri: '',
+  imageUrl: '',
+};
 
 const ResourcesScreen = () => {
   const { theme } = useTheme();
@@ -19,15 +31,7 @@ const ResourcesScreen = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const [aiGeneratorVisible, setAiGeneratorVisible] = useState(false);
-  const [newResource, setNewResource] = useState({
-    title: '',
-    description: '',
-    subject: '',
-    type: 'note', // 'note', 'document', 'link'
-    content: '',
-    uri: '',
-    imageUrl: '', // For AI-generated images
-  });
+  const [newResource, setNewResource] = useState<ResourceDraft>(emptyDraft);
 
   // Filter resources based on search query and selected subject
   const filteredResources = resources.filter(resource => {
@@ -46,95 +50,55 @@ const ResourcesScreen = () => {
     }
     groups[type].push(resource);
     return groups;
-  }, {});
+  }, {} as Record<string, Resource[]>);
 
-  // Pick a document
-  const pickDocument = async () => {
+  const attachDocument = async () => {
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        copyToCacheDirectory: true,
-        type: '*/*',
-      });
-
-      if (result.type === 'success') {
-        // Get file info
-        const fileInfo = await FileSystem.getInfoAsync(result.uri);
-
-        // Check file size (limit to 10MB for local storage)
-        if (fileInfo.size > 10 * 1024 * 1024) {
-          Alert.alert('File is too large. Please select a file smaller than 10MB.');
-          return;
-        }
-
-        // Copy file to app's documents directory for persistence
-        const newUri = FileSystem.documentDirectory + result.name;
-        await FileSystem.copyAsync({
-          from: result.uri,
-          to: newUri
-        });
-
-        setNewResource({
-          ...newResource,
-          title: result.name,
-          type: 'document',
-          uri: newUri
-        });
+      const file = await pickDocument();
+      if (file) {
+        setNewResource({ ...newResource, title: file.name, type: 'document', uri: file.uri });
       }
     } catch (error) {
-      console.error('Error picking document:', error);
-      Alert.alert('Failed to pick document.');
+      Alert.alert('Could not attach the file', error instanceof Error ? error.message : undefined);
     }
   };
 
   // Save new resource
   const saveResource = () => {
-    if (!newResource.title) {
+    if (!newResource.title.trim()) {
       Alert.alert('Please enter a title for the resource.');
       return;
     }
 
-    if (newResource.id) {
-      updateResource(newResource.id, newResource);
+    const { id, ...fields } = newResource;
+    if (id) {
+      updateResource(id, fields);
     } else {
-      addResource(newResource);
+      addResource(fields);
     }
 
     setModalVisible(false);
-    setNewResource({
-      title: '',
-      description: '',
-      subject: '',
-      type: 'note',
-      content: '',
-      uri: '',
-      imageUrl: '',
-    });
+    setNewResource(emptyDraft);
   };
 
-  // Save AI-generated resource
-  const saveAiResource = (aiResource) => {
-    const resourceToSave = {
-      title: aiResource.title,
-      description: aiResource.description || '',
-      subject: aiResource.subject || '',
-      type: aiResource.type || 'note',
-      content: aiResource.content || '',
-      uri: aiResource.uri || '',
-      imageUrl: aiResource.imageUrl || '',
-      aiGenerated: true,
-    };
-
-    addResource(resourceToSave);
-  };
+  const saveAiResource = (resource: ResourceDraft) => addResource({ ...resource, aiGenerated: true });
 
   // Open a resource
-  const openResource = async (resource, mode = 'preview') => {
+  const openResource = async (resource: Resource, mode: 'preview' | 'edit' = 'preview') => {
     if (resource.type === 'document' && resource.uri) {
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(resource.uri);
       } else {
         Alert.alert('Sharing is not available on this device');
       }
+    } else if (resource.type === 'link') {
+      const address = (resource.uri || resource.url || '').trim();
+      if (!address) {
+        Alert.alert('This link has no address');
+        return;
+      }
+      const url = /^https?:\/\//i.test(address) ? address : `https://${address}`;
+      Linking.openURL(url).catch(() => Alert.alert('Could not open the link', url));
     } else if (resource.type === 'note') {
       // Set resource for viewing or editing
       setNewResource(resource);
@@ -149,12 +113,12 @@ const ResourcesScreen = () => {
   };
 
   // Edit resource
-  const editResource = (resource) => {
+  const editResource = (resource: Resource) => {
     openResource(resource, 'edit');
   };
 
   // Delete a resource
-  const confirmDeleteResource = (id) => {
+  const confirmDeleteResource = (id: string) => {
     Alert.alert(
       'Delete Resource',
       'Are you sure you want to delete this resource?',
@@ -173,7 +137,7 @@ const ResourcesScreen = () => {
   };
 
   // Render a resource item
-  const renderResourceItem = ({ item }) => {
+  const renderResourceItem = ({ item }: { item: Resource }) => {
     const subjectColor = subjects.find(s => s.name === item.subject)?.color || '#607D8B';
 
     return (
@@ -265,15 +229,7 @@ const ResourcesScreen = () => {
           <TouchableOpacity
             style={[styles.addButton, { backgroundColor: theme.primary }]}
             onPress={() => {
-              setNewResource({
-                title: '',
-                description: '',
-                subject: '',
-                type: 'note',
-                content: '',
-                uri: '',
-                imageUrl: '',
-              });
+              setNewResource(emptyDraft);
               setModalVisible(true);
             }}
           >
@@ -307,7 +263,6 @@ const ResourcesScreen = () => {
                   ? theme.primaryLight
                   : theme.isDark ? theme.card : '#EEEEEE'
               },
-              selectedSubject === 'All' && styles.activeFilter
             ]}
             onPress={() => setSelectedSubject('All')}
           >
@@ -328,7 +283,6 @@ const ResourcesScreen = () => {
               style={[
                 styles.filterButton,
                 { backgroundColor: theme.isDark ? theme.card : '#EEEEEE' },
-                selectedSubject === subject.name && styles.activeFilter,
                 selectedSubject === subject.name && { backgroundColor: `${subject.color}20` }
               ]}
               onPress={() => setSelectedSubject(subject.name)}
@@ -358,9 +312,9 @@ const ResourcesScreen = () => {
                 {type.charAt(0).toUpperCase() + type.slice(1)}s
               </Text>
               {groupedResources[type].map(resource => (
-                <React.Fragment key={resource.id}>
+                <Fragment key={resource.id}>
                   {renderResourceItem({ item: resource })}
-                </React.Fragment>
+                </Fragment>
               ))}
             </View>
           )}
@@ -448,7 +402,7 @@ const ResourcesScreen = () => {
                       { backgroundColor: theme.primaryLight },
                       newResource.type === 'document' && [styles.activeTypeButton, { backgroundColor: theme.primary }]
                     ]}
-                    onPress={() => pickDocument()}
+                    onPress={attachDocument}
                   >
                     <Ionicons
                       name="document-text"
@@ -617,7 +571,6 @@ const ResourcesScreen = () => {
         visible={aiGeneratorVisible}
         onClose={() => setAiGeneratorVisible(false)}
         onSaveResource={saveAiResource}
-        theme={theme}
       />
 
       {/* Resource Preview Modal */}
@@ -658,7 +611,7 @@ const ResourcesScreen = () => {
             </View>
 
             <View style={[styles.noteViewerContainer, { backgroundColor: theme.background }]}>
-              <FormattedNoteViewer note={newResource} theme={theme} />
+              <FormattedNoteViewer note={newResource} />
             </View>
           </View>
         </View>
@@ -729,9 +682,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     marginRight: 8,
-  },
-  activeFilter: {
-    fontWeight: 'bold',
   },
   filterText: {
     fontWeight: '500',

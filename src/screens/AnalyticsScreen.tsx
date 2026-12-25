@@ -9,24 +9,11 @@ import { useTheme } from '../context/ThemeContext';
 const { width } = Dimensions.get('window');
 
 const AnalyticsScreen = () => {
-  // Add safe defaults to prevent undefined errors
-  const context = useContext(AppContext);
-  const stats = context?.stats || {
-    totalStudyTime: 0,
-    dailyAverage: 0,
-    tasksCompleted: 0,
-    tasksCreated: 0,
-    pomodoroCompleted: 0,
-    goalProgress: { weeklyStudyTime: 0, weeklyTasksCompleted: 0 },
-    subjectDistribution: {},
-    productivityByHour: {},
-    sessionsCompleted: 0,
-  };
-  const subjects = context?.subjects || [];
+  const { stats, subjects } = useContext(AppContext);
   const { theme } = useTheme();
 
   // Prepare data for weekly study time chart
-  const weeklyStudyTime = (stats as any).weeklyStudyTime || [0, 0, 0, 0, 0, 0, 0];
+  const weeklyStudyTime = stats.weeklyStudyByDay;
   const weeklyData = {
     labels: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     datasets: [
@@ -70,7 +57,7 @@ const AnalyticsScreen = () => {
           minutes,
           color: subjects.find(s => s.name === subjectName)?.color || '#607D8B',
           legendFontColor: theme.textSecondary,
-          legendFontSize: 12,
+          legendFontSize: 11,
         });
         subjectColors.push(subjects.find(s => s.name === subjectName)?.color || '#607D8B');
       }
@@ -83,7 +70,7 @@ const AnalyticsScreen = () => {
       minutes: 1,
       color: '#CCCCCC',
       legendFontColor: theme.textSecondary,
-      legendFontSize: 12,
+      legendFontSize: 11,
     });
   }
 
@@ -124,17 +111,17 @@ const AnalyticsScreen = () => {
         </View>
         <View style={[styles.section, { backgroundColor: theme.card }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Weekly Study Time</Text>
-          <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>Hours studied each day of the week</Text>
+          <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>Minutes studied each day of the week</Text>
           <BarChart
             data={weeklyData}
-            width={width - 40}
+            width={width - 64}
             height={220}
             chartConfig={chartConfig}
             style={styles.chart}
             showValuesOnTopOfBars={true}
             fromZero={true}
             yAxisLabel={''}
-            yAxisSuffix={'h'}
+            yAxisSuffix={'m'}
           />
         </View>
         <View style={[styles.section, { backgroundColor: theme.card }]}>
@@ -142,22 +129,22 @@ const AnalyticsScreen = () => {
           <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>Time spent on each subject</Text>
           <PieChart
             data={subjectData}
-            width={width - 40}
+            width={width - 64}
             height={220}
             chartConfig={chartConfig}
             accessor="minutes"
             backgroundColor="transparent"
-            paddingLeft="15"
+            paddingLeft="12"
             absolute={false}
             style={styles.chart}
           />
         </View>
         <View style={[styles.section, { backgroundColor: theme.card }]}>
           <Text style={[styles.sectionTitle, { color: theme.text }]}>Productivity by Time of Day</Text>
-          <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>When you're most productive</Text>
+          <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>When you&apos;re most productive</Text>
           <BarChart
             data={productivityData}
-            width={width - 40}
+            width={width - 64}
             height={220}
             chartConfig={chartConfig}
             style={styles.chart}
@@ -174,7 +161,7 @@ const AnalyticsScreen = () => {
             <View style={styles.insightContent}>
               <Text style={[styles.insightTitle, { color: theme.text }]}>Best Study Time</Text>
               <Text style={[styles.insightText, { color: theme.textSecondary }]}>
-                {hourlyData.length > 0 ? `${hourlyData.indexOf(Math.max(...hourlyData)) * 3}:00 - ${hourlyData.indexOf(Math.max(...hourlyData)) * 3 + 3}:00 is your most productive time.` : 'No data.'}
+                {Math.max(...hourlyData) > 0 ? `${hourlyData.indexOf(Math.max(...hourlyData)) * 3}:00 - ${hourlyData.indexOf(Math.max(...hourlyData)) * 3 + 3}:00 is your most productive time.` : 'No data.'}
               </Text>
             </View>
           </View>
@@ -183,7 +170,7 @@ const AnalyticsScreen = () => {
             <View style={styles.insightContent}>
               <Text style={[styles.insightTitle, { color: theme.text }]}>Most Productive Day</Text>
               <Text style={[styles.insightText, { color: theme.textSecondary }]}>
-                {weeklyData.labels && weeklyStudyTime && weeklyStudyTime.length > 0 ? `${weeklyData.labels[weeklyStudyTime.indexOf(Math.max(...weeklyStudyTime))]} is your most productive day of the week.` : 'No data.'}
+                {Math.max(...weeklyStudyTime) > 0 ? `${weeklyData.labels[weeklyStudyTime.indexOf(Math.max(...weeklyStudyTime))]} is your most productive day of the week.` : 'No data.'}
               </Text>
             </View>
           </View>

@@ -17,40 +17,30 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ProgressRing from '../components/ProgressRing';
 import { AppContext } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { dayKey } from '../state/dates';
 
 const { width } = Dimensions.get('window');
 
 const HomeScreen = () => {
   const navigation = useNavigation<any>();
   const { theme } = useTheme();
-  const context = useContext(AppContext);
+  const { tasks, streaks, stats, settings } = useContext(AppContext);
 
-  // Safely access context properties
-  const tasks = context?.tasks || [];
-  const streaks = context?.streaks || { current: 0, longest: 0 };
-  const stats = context?.stats || { totalStudyTime: 0, todayStudyTime: 0, weeklyStudyTime: 0, tasksCompleted: 0 };
-  const settings = context?.settings || { dailyGoalMinutes: 120 };
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  const today = new Date();
-  const greeting = useMemo(() => {
-    const hour = today.getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  }, []);
-
-  // Calculate today's tasks
-  const todaysTasks = useMemo(() => {
-    const todayStr = format(today, 'yyyy-MM-dd');
-    return tasks.filter((task: any) => {
-      if (task.completed || task.archived) return false;
-      if (!task.dueDate) return false;
-      const taskDate = task.dueDate.split('T')[0];
-      return taskDate === todayStr;
-    });
-  }, [tasks, today]);
+  // Calculate today's tasks. Compare local calendar days: the stored due date is UTC.
+  const todayKey = dayKey(new Date());
+  const todaysTasks = useMemo(
+    () =>
+      tasks.filter(
+        (task) => !task.completed && !task.archived && task.dueDate && dayKey(new Date(task.dueDate)) === todayKey,
+      ),
+    [tasks, todayKey],
+  );
 
   // Calculate daily progress
   const dailyProgress = useMemo(() => {
@@ -117,6 +107,24 @@ const HomeScreen = () => {
       color: '#EC4899',
       onPress: () => navigation.navigate('Analytics'),
     },
+    {
+      icon: 'school-outline',
+      label: 'Exams',
+      color: '#EF4444',
+      onPress: () => navigation.navigate('Exams'),
+    },
+    {
+      icon: 'folder-open-outline',
+      label: 'Resources',
+      color: '#0EA5E9',
+      onPress: () => navigation.navigate('Resources'),
+    },
+    {
+      icon: 'trophy-outline',
+      label: 'Achievements',
+      color: '#8B5CF6',
+      onPress: () => navigation.navigate('Achievements'),
+    },
   ];
 
   return (
@@ -131,7 +139,7 @@ const HomeScreen = () => {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Text style={[styles.dateText, { color: theme.textSecondary }]}>
-              {format(today, 'EEEE, MMMM d')}
+              {format(new Date(), 'EEEE, MMMM d')}
             </Text>
             <Text style={[styles.greetingText, { color: theme.text }]}>
               {greeting} 👋
@@ -162,10 +170,17 @@ const HomeScreen = () => {
 
           <View style={styles.progressContent}>
             <View style={styles.progressRingContainer}>
-              <View style={[styles.progressRingBg, { borderColor: `${theme.primary || '#6366F1'}20` }]} />
-              <Text style={[styles.progressText, { color: theme.text }]}>
-                {Math.round(dailyProgress)}%
-              </Text>
+              <ProgressRing
+                progress={dailyProgress / 100}
+                size={120}
+                strokeWidth={10}
+                textColor={theme.text}
+                progressColor={theme.primary}
+                backgroundColor={`${theme.primary}20`}
+                showPercentage={false}
+              >
+                <Text style={[styles.progressText, { color: theme.text }]}>{Math.round(dailyProgress)}%</Text>
+              </ProgressRing>
             </View>
 
             <View style={styles.statsRow}>
@@ -208,7 +223,7 @@ const HomeScreen = () => {
 
         {/* Today's Tasks */}
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>Today's Tasks</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Today&apos;s Tasks</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Tasks')}>
             <Text style={[styles.seeAllText, { color: theme.primary || '#6366F1' }]}>See All</Text>
           </TouchableOpacity>
@@ -416,13 +431,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
-  },
-  progressRingBg: {
-    position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 10,
   },
   progressText: {
     fontSize: 28,

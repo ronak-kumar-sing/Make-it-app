@@ -160,8 +160,6 @@ const FormattedNoteViewer = ({ note }) => {
         // First, create a temporary paragraph to track the formatting
         const elements = [];
         let currentText = '';
-        let isBold = false;
-        let isItalic = false;
 
         // Process the paragraph character by character
         let i = 0;
@@ -259,10 +257,9 @@ const FormattedNoteViewer = ({ note }) => {
         // Process links in the text
         // Handle markdown style links [text](url)
         const elements = [];
-        let remainingText = paragraph;
 
         // First, try to find markdown style links
-        const markdownLinkRegex = /\[([^\]]+)\]$$([^)]+)$$/g;
+        const markdownLinkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
         let linkMatch;
         let lastIndex = 0;
 

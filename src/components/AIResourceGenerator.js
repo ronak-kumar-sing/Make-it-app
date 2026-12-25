@@ -1,10 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useContext, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Modal,
   ScrollView,
   StyleSheet,
@@ -14,200 +12,15 @@ import {
   View
 } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
-// Import the resilient model directly
-import { resilientModel } from '../services/ResilientModelService.js';
+import { generateFlashcards, generateStudyResources } from '../services/gemini';
 
-// Temporary solution: Define the necessary functions locally
-// These functions are copied from GeminiService.js to avoid import issues
-const processStudyResourcesResult = (result, topic, count) => {
-  const textResult = result.response.text();
-
-  // Extract JSON from the response
-  const jsonMatch = textResult.match(/\[[\s\S]*\]/);
-  if (jsonMatch) {
-    const jsonStr = jsonMatch[0];
-    try {
-      return JSON.parse(jsonStr);
-    } catch (e) {
-      console.log('JSON parsing error:', e);
-    }
-  }
-
-  // Fallback parsing if the model doesn't return clean JSON
-  try {
-    return JSON.parse(textResult);
-  } catch {
-    // If JSON parsing fails, extract structured data manually
-    const resources = [];
-    const sections = textResult.split(/Resource \d+:|(?=\{\s*"title":)/);
-
-    for (const section of sections) {
-      if (!section.trim()) continue;
-
-      const titleMatch = section.match(/"?title"?\s*:?\s*"?([^"]+)"?/i);
-      const descriptionMatch = section.match(/"?description"?\s*:?\s*"?([^"]+(?:"[^"]*)*)"?/i);
-      const keyPointsStr = section.match(/"?keyPoints"?\s*:?\s*\[([\s\S]*?)\]/i)?.[1] ||
-                       section.match(/key points to remember[:\s]*([\s\S]*?)(?=\n\n|\Z)/i)?.[1];
-
-      const keyPoints = keyPointsStr ?
-        keyPointsStr.split(/,|\n/).map(point => point.replace(/^["'\s-•]+|["'\s]+$/g, ''))
-          .filter(point => point) : [];
-
-      if (titleMatch || descriptionMatch || keyPoints.length) {
-        resources.push({
-          title: titleMatch ? titleMatch[1].trim() : `Resource on ${topic}`,
-          description: descriptionMatch ? descriptionMatch[1].trim() : '',
-          keyPoints: keyPoints
-        });
-      }
-    }
-
-    return resources.slice(0, count);
-  }
-};
-
-// GeminiService replacement object with required methods
-const GeminiService = {
-  async generateStudyResources(topic, count = 3) {
-    try {
-      const generationConfig = {
-        temperature: 0.6,
-        topK: 32,
-        topP: 0.95,
-        maxOutputTokens: 1024,
-      };
-
-      const prompt = `
-        Generate ${count} structured study resources for the topic "${topic}".
-        For each resource, provide:
-        1. A title
-        2. A brief description (2-3 sentences)
-        3. Key points to remember (3-5 bullet points)
-
-        Format the response as a JSON array with objects containing:
-        { "title", "description", "keyPoints" }
-
-        Make the content educational, accurate, and helpful for a student studying this topic.
-      `;
-
-      const result = await resilientModel.generateContent({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig,
-      });
-
-      return processStudyResourcesResult(result, topic, count);
-    } catch (error) {
-      console.error('Error generating study resources:', error);
-      throw error;
-    }
-  },
-
-  async generateStudyImage(topic) {
-    try {
-      const generationConfig = {
-        temperature: 0.6,
-        topK: 32,
-        topP: 0.95,
-        maxOutputTokens: 768,
-      };
-
-      const prompt = `
-        I need an educational image for the topic "${topic}".
-        Please describe what would make an effective educational image for this topic.
-        Also provide a link to a Creative Commons image that might be useful, if available.
-      `;
-
-      const result = await resilientModel.generateContent({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig,
-      });
-
-      const textResult = result.response.text();
-
-      // Try to extract any image URLs mentioned in the response
-      const urlRegex = /(https?:\/\/[^\s]+\.(jpg|jpeg|png|gif))/gi;
-      const imageUrls = textResult.match(urlRegex);
-
-      if (imageUrls && imageUrls.length > 0) {
-        return imageUrls[0]; // Return the first image URL found
-      }
-
-      // If no image URLs found, return description
-      return {
-        description: textResult,
-        url: null
-      };
-    } catch (error) {
-      console.error('Error generating study image description:', error);
-      throw error;
-    }
-  },
-
-  async generateFlashcards(topic, count = 5) {
-    try {
-      const generationConfig = {
-        temperature: 0.6,
-        topK: 32,
-        topP: 0.95,
-        maxOutputTokens: 1024,
-      };
-
-      const prompt = `
-        Generate ${count} educational flashcards for studying "${topic}".
-        Format the response as a JSON array with objects containing:
-        { "front": "question or concept", "back": "answer or explanation" }
-
-        Make sure the flashcards cover key concepts, definitions, formulas, or important facts about the topic.
-      `;
-
-      const result = await resilientModel.generateContent({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig,
-      });
-
-      const textResult = result.response.text();
-
-      // Extract JSON from the response
-      const jsonMatch = textResult.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        const jsonStr = jsonMatch[0];
-        try {
-          return JSON.parse(jsonStr);
-        } catch (e) {
-          console.log('JSON parsing error:', e);
-        }
-      }
-
-      // Fallback parsing if the model doesn't return clean JSON
-      try {
-        return JSON.parse(textResult);
-      } catch {
-        // If JSON parsing fails, extract structured data manually
-        const flashcards = [];
-        const sections = textResult.split(/Flashcard \d+:|(?=\{\s*"front":)/);
-
-        for (const section of sections) {
-          if (!section.trim()) continue;
-
-          const frontMatch = section.match(/"?front"?\s*:?\s*"?([^"]+)"?/i);
-          const backMatch = section.match(/"?back"?\s*:?\s*"?([^"]+)"?/i);
-
-          if (frontMatch && backMatch) {
-            flashcards.push({
-              front: frontMatch[1].trim(),
-              back: backMatch[1].trim()
-            });
-          }
-        }
-
-        return flashcards.slice(0, count);
-      }
-    } catch (error) {
-      console.error('Error generating flashcards:', error);
-      throw error;
-    }
-  }
-};
+const toNote = (resource, topic) => ({
+  title: resource.title,
+  description: resource.description,
+  content: resource.keyPoints.map((point) => `• ${point}`).join('\n'),
+  type: 'note',
+  subject: topic,
+});
 
 const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
   const { theme } = useTheme();
@@ -215,10 +28,8 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
   const [generating, setGenerating] = useState(false);
   const [generatedResources, setGeneratedResources] = useState([]);
   const [selectedResource, setSelectedResource] = useState(null);
-  const [imageUrl, setImageUrl] = useState(null);
   const [step, setStep] = useState('input'); // 'input', 'results', 'detail'
 
-  // Generate resources using Gemini API
   const generateResources = async () => {
     if (!topic.trim()) {
       Alert.alert('Please enter a study topic');
@@ -227,54 +38,10 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
 
     setGenerating(true);
     try {
-      const resources = await GeminiService.generateStudyResources(topic, 3);
-      setGeneratedResources(resources);
-
-      // Also generate an image
-      try {
-        const imageResult = await GeminiService.generateStudyImage(topic);
-        if (typeof imageResult === 'string') {
-          setImageUrl(imageResult);
-        } else if (imageResult && imageResult.url) {
-          setImageUrl(imageResult.url);
-        }
-      } catch (imageError) {
-        console.error('Image generation failed:', imageError);
-        // Continue even if image generation fails
-      }
-
+      setGeneratedResources(await generateStudyResources(topic));
       setStep('results');
     } catch (error) {
-      console.error('Resource generation error:', error);
-
-      // Check for API key issues
-      if (error.message && error.message.includes('API key')) {
-        Alert.alert(
-          'API Key Error',
-          'Please check your Gemini API key in app/config/apiKeys.js and ensure you have set up access to Gemini 2.0 models. See GEMINI_SETUP.md for instructions.'
-        );
-      } else if (error.message && error.message.includes('models') || error.message.includes('not found')) {
-        Alert.alert(
-          'Model Error',
-          'The Gemini model could not be accessed. Please verify your API key has access to Gemini 2.0 models.'
-        );
-      } else if (error.message && (error.message.includes('overloaded') || error.message.includes('503'))) {
-        // This shouldn't happen anymore with our resilient model service, but just in case
-        Alert.alert(
-          'Service Unavailable',
-          'The Gemini service is currently overloaded. Our system has tried alternative models, but all are busy. Please try again in a few moments.'
-        );
-      } else if (error.message && error.message.includes('exhausted')) {
-        Alert.alert(
-          'Models Unavailable',
-          'We tried multiple Gemini models, but all attempts failed. This might be due to temporary service issues. Please try again later.'
-        );
-      } else {
-        Alert.alert(
-          'Error',
-          'Failed to generate resources. Please check your internet connection and try again.'
-        );
-      }
+      Alert.alert('Could not generate resources', error.message);
     } finally {
       setGenerating(false);
     }
@@ -286,20 +53,14 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
     setStep('detail');
   };
 
-  // Save a resource to the app's collection
   const saveResource = (resource) => {
-    const newResource = {
-      title: resource.title,
-      description: resource.description,
-      content: resource.keyPoints.join('\n• '),
-      type: 'note',
-      subject: topic,
-      aiGenerated: true,
-      imageUrl: imageUrl || null
-    };
+    onSaveResource(toNote(resource, topic));
+    Alert.alert('Saved', 'Added to your study resources.');
+  };
 
-    onSaveResource(newResource);
-    Alert.alert('Success', 'Resource saved successfully!');
+  const saveAllResources = () => {
+    generatedResources.forEach((resource) => onSaveResource(toNote(resource, topic)));
+    Alert.alert('Saved', `${generatedResources.length} notes added to your study resources.`);
   };
 
   // Reset and close the generator
@@ -307,107 +68,26 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
     setTopic('');
     setGeneratedResources([]);
     setSelectedResource(null);
-    setImageUrl(null);
     setStep('input');
     onClose();
   };
 
-  // Save response to AsyncStorage
-  const saveResponseLocally = async (resource) => {
-    try {
-      // Create a unique key for the saved resource
-      const key = `ai_resource_${Date.now()}`;
-
-      // Format the resource data to save
-      const resourceToSave = {
-        id: key,
-        title: resource.title,
-        description: resource.description,
-        keyPoints: resource.keyPoints,
-        topic: topic,
-        imageUrl: imageUrl,
-        savedAt: new Date().toISOString(),
-      };
-
-      // Get existing saved resources or initialize empty array
-      const savedResourcesJSON = await AsyncStorage.getItem('saved_ai_resources');
-      const savedResources = savedResourcesJSON ? JSON.parse(savedResourcesJSON) : [];
-
-      // Add new resource to array
-      savedResources.push(resourceToSave);
-
-      // Save back to AsyncStorage
-      await AsyncStorage.setItem('saved_ai_resources', JSON.stringify(savedResources));
-
-      Alert.alert('Saved Locally', 'This AI response has been saved to your device for offline access.');
-    } catch (error) {
-      console.error('Error saving resource locally:', error);
-      Alert.alert('Error', 'Failed to save resource locally.');
-    }
-  };
-
-  // Convert resource to flashcards
   const convertToFlashcards = async (resource) => {
     setGenerating(true);
     try {
-      const flashcards = await GeminiService.generateFlashcards(resource.title, 5);
-      const flashcardsContent = flashcards.map(card =>
-        `Q: ${card.front}\nA: ${card.back}`
-      ).join('\n\n');
-
-      const flashcardResource = {
+      const flashcards = await generateFlashcards(resource.title);
+      onSaveResource({
         title: `Flashcards: ${resource.title}`,
-        description: `AI-generated flashcards for studying ${resource.title}`,
-        content: flashcardsContent,
+        description: `Flashcards for studying ${resource.title}`,
+        content: flashcards.map((card) => `Q: ${card.front}\nA: ${card.back}`).join('\n\n'),
         type: 'note',
         subject: topic,
-        aiGenerated: true,
-        isFlashcards: true
-      };
-
-      onSaveResource(flashcardResource);
-      Alert.alert('Success', 'Flashcards created successfully!');
+      });
+      Alert.alert('Saved', 'Flashcards added to your study resources.');
     } catch (error) {
-      Alert.alert('Error', 'Failed to create flashcards. Please try again.');
-      console.error(error);
+      Alert.alert('Could not create flashcards', error.message);
     } finally {
       setGenerating(false);
-    }
-  };
-
-  // Save all generated resources to local storage
-  const saveAllResourcesLocally = async () => {
-    try {
-      if (generatedResources.length === 0) {
-        Alert.alert('No Resources', 'There are no resources to save.');
-        return;
-      }
-
-      // Get existing saved resources or initialize empty array
-      const savedResourcesJSON = await AsyncStorage.getItem('saved_ai_resources');
-      const savedResources = savedResourcesJSON ? JSON.parse(savedResourcesJSON) : [];
-
-      // Create entries for each resource
-      const resourcesWithMetadata = generatedResources.map(resource => ({
-        id: `ai_resource_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-        title: resource.title,
-        description: resource.description,
-        keyPoints: resource.keyPoints,
-        topic: topic,
-        imageUrl: imageUrl,
-        savedAt: new Date().toISOString(),
-      }));
-
-      // Add new resources to array
-      const updatedSavedResources = [...savedResources, ...resourcesWithMetadata];
-
-      // Save back to AsyncStorage
-      await AsyncStorage.setItem('saved_ai_resources', JSON.stringify(updatedSavedResources));
-
-      Alert.alert('All Resources Saved', 'All generated resources have been saved to your device for offline access.');
-    } catch (error) {
-      console.error('Error saving resources locally:', error);
-      Alert.alert('Error', 'Failed to save resources locally.');
     }
   };
 
@@ -459,20 +139,6 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
         </View>
       </View>
 
-      {/* Topic image if available */}
-      {imageUrl && (
-        <View style={styles.topicImageContainer}>
-          <Image
-            source={{ uri: imageUrl }}
-            style={styles.topicImage}
-            resizeMode="cover"
-          />
-          <View style={styles.imageOverlay}>
-            <Text style={styles.imageOverlayText}>AI-Generated Study Resources</Text>
-          </View>
-        </View>
-      )}
-
       {/* Resources list */}
       <View style={styles.resourcesSection}>
         <Text style={[styles.sectionTitle, { color: theme.text }]}>Available Resources</Text>
@@ -505,7 +171,7 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
       <View style={styles.resultsActionsContainer}>
         <TouchableOpacity
           style={[styles.primaryActionButton, { backgroundColor: theme.primary }]}
-          onPress={() => saveAllResourcesLocally()}
+          onPress={saveAllResources}
         >
           <Ionicons name="download-outline" size={18} color="#FFFFFF" />
           <Text style={styles.primaryActionText}>Save All Resources</Text>
@@ -581,27 +247,6 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
           </View>
         </View>
 
-        {/* Image section if available */}
-        {imageUrl && (
-          <>
-            <View style={[styles.divider, { backgroundColor: theme.border }]} />
-            <View style={styles.contentSection}>
-              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>RELATED VISUAL</Text>
-              <View style={styles.noteImageContainer}>
-                <Image
-                  source={{ uri: imageUrl }}
-                  style={styles.noteImage}
-                  resizeMode="contain"
-                />
-                <Text style={[styles.imageCaption, {
-                  color: theme.textSecondary,
-                  backgroundColor: theme.isDark ? theme.card : '#F8F9FA'
-                }]}>Visual representation for "{topic}"</Text>
-              </View>
-            </View>
-          </>
-        )}
-
         {/* Document footer */}
         <View style={[styles.documentFooter, {
           backgroundColor: theme.isDark ? theme.background : '#FAFAFA',
@@ -637,17 +282,6 @@ const AIResourceGenerator = ({ visible, onClose, onSaveResource }) => {
               <Text style={styles.primaryButtonText}>Create Flashcards</Text>
             </>
           )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.secondaryButton, {
-            backgroundColor: theme.background,
-            borderColor: theme.border
-          }]}
-          onPress={() => saveResponseLocally(selectedResource)}
-        >
-          <Ionicons name="download-outline" size={18} color={theme.textSecondary} />
-          <Text style={[styles.secondaryButtonText, { color: theme.textSecondary }]}>Save to Local Storage</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>

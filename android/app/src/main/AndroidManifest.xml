@@ -3,7 +3,6 @@
   <uses-permission android:name="android.permission.INTERNET"/>
 
   <!-- Notifications and Alerts -->
-  <uses-permission android:name="android.permission.NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -11,7 +10,6 @@
 
   <!-- Background processing -->
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
   <!-- No longer need storage permissions -->
@@ -39,16 +37,5 @@
         <data android:scheme="makeit"/>
       </intent-filter>
     </activity>
-
-    <!-- Background Task Service for Timer -->
-    <service
-      android:name="expo.modules.taskManager.TaskManagerService"
-      android:exported="false" />
-
-    <!-- Foreground Service for persistent timer -->
-    <service
-      android:name="expo.modules.notifications.service.ExpoNotificationsService"
-      android:exported="false"
-      android:foregroundServiceType="dataSync" />
   </application>
 </manifest>
