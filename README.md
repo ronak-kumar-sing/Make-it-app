@@ -75,8 +75,9 @@ src/state/         Data types, reducer, storage and backup format
 src/timer/         Timer logic
 src/services/      Gemini, reminders, files and the API key
 __tests__/         Jest tests
-android/           Native Android project
 ```
+
+The `android/` and `ios/` projects are not committed. Expo generates them from `app.json` (`npm run android` does it for you, or run `npx expo prebuild`).
 
 ## Not yet verified
 
