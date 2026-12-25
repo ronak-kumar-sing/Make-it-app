@@ -10,6 +10,9 @@ web-build/
 expo-env.d.ts
 
 # Native
+# Generated from app.json by `npx expo prebuild`.
+/android/
+/ios/
 .kotlin/
 *.orig.*
 *.jks
@@ -21,7 +24,6 @@ expo-env.d.ts
 # Metro
 
 # API keys
-app/config/apiKeys.js
 .metro-health-check*
 
 # debug

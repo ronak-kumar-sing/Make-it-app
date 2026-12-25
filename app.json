@@ -11,15 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSUserNotificationsUsageDescription": "We use notifications to remind you of tasks, exams, and timer sessions.",
-        "UIBackgroundModes": [
-          "fetch",
-          "remote-notification"
-        ],
-        "BGTaskSchedulerPermittedIdentifiers": [
-          "com.ronakkumar123.Makeit.timer-update",
-          "com.ronakkumar123.Makeit.notification-handler"
-        ]
+        "NSUserNotificationsUsageDescription": "We use notifications to remind you of tasks, exams, and timer sessions."
       },
       "bundleIdentifier": "com.ronakkumar123.Makeit"
     },
@@ -31,16 +23,13 @@
       "edgeToEdgeEnabled": true,
       "package": "com.ronakkumar123.Makeit",
       "permissions": [
-        "NOTIFICATIONS",
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",
-        "WAKE_LOCK",
-        "FOREGROUND_SERVICE"
+        "SCHEDULE_EXACT_ALARM"
       ],
-      "allowBackgroundLocationUpdates": true,
-      "backgroundModes": [
-        "fetch",
-        "notification-handler"
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -63,25 +52,15 @@
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#ffffff",
-          "sounds": [
-            "./assets/sounds/notification.wav"
-          ]
+          "color": "#ffffff"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
-      "router": {
-        "unstable_settings": {
-          "ignore": [
-            "./services/**",
-            "./utils/**"
-          ]
-        }
-      },
       "eas": {
         "projectId": "0db421b5-de1b-46df-bb9b-ffd9c1838372"
       }

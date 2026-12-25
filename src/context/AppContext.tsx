@@ -1,450 +1,243 @@
-// ============================================
-// Main App Context for StudyBuddy
-// Provides global state management
-// ============================================
+import React, { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Alert, AppState } from 'react-native';
+import { pickTextFile, shareTextFile } from '../services/files';
+import { plannedReminders, syncReminders } from '../services/reminders';
+import { achievementTitle } from '../state/achievements';
+import { buildBackup, parseBackup } from '../state/backup';
+import { dayKey } from '../state/dates';
+import { initialData } from '../state/defaults';
+import { reducer } from '../state/reducer';
+import { activeStreak, minutesOn, tasksCompletedThisWeek, weekMinutesByDay } from '../state/selectors';
+import { loadData, saveData } from '../state/storage';
+import type { AppData, Exam, Resource, Settings, Stats, Subject, Task } from '../state/types';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useReducer,
-} from 'react';
-import { AppState as RNAppState } from 'react-native';
-import {
-    AppAction,
-    AppState,
-    ClassSession,
-    Exam,
-    Expense,
-    Goal,
-    Resource,
-    Settings,
-    StudySession,
-    Subject,
-    Task,
-} from '../types';
-import { initialState } from './initialState';
-import { appReducer } from './reducer';
+export interface FocusRecord {
+  sessionId: string;
+  minutes: number;
+  endedAt: number;
+  taskId: string | null;
+}
 
-// Storage key
-const STORAGE_KEY = '@studybuddy_state';
+export interface DerivedStats extends Stats {
+  todayStudyTime: number;
+  weeklyStudyTime: number;
+  weeklyStudyByDay: number[];
+  weeklyTasksCompleted: number;
+}
 
-// Context type
-interface AppContextType extends AppState {
-  dispatch: React.Dispatch<AppAction>;
-  
-  // Task helpers
-  addTask: (task: Omit<Task, 'id' | 'createdAt'>) => void;
+type NewTask = Omit<Task, 'id' | 'createdAt' | 'completed' | 'archived'>;
+type NewExam = Omit<Exam, 'id' | 'createdAt' | 'completed'>;
+
+export interface AppContextType extends Omit<AppData, 'stats'> {
+  stats: DerivedStats;
+  addTask: (task: NewTask) => void;
   updateTask: (id: string, updates: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   toggleTaskCompletion: (id: string) => void;
-  completeTask: (id: string) => void;
-  
-  // Subject helpers
-  addSubject: (subject: Omit<Subject, 'id'>) => void;
-  updateSubject: (id: string, updates: Partial<Subject>) => void;
-  deleteSubject: (id: string) => void;
-  
-  // Schedule helpers
-  addClassSession: (session: Omit<ClassSession, 'id'>) => void;
-  updateClassSession: (id: string, updates: Partial<ClassSession>) => void;
-  deleteClassSession: (id: string) => void;
-  
-  // Exam helpers
-  addExam: (exam: Omit<Exam, 'id' | 'createdAt'>) => void;
+  recordStudySession: (focus: FocusRecord) => void;
+  addExam: (exam: NewExam) => void;
   updateExam: (id: string, updates: Partial<Exam>) => void;
   deleteExam: (id: string) => void;
-  
-  // Expense helpers
-  addExpense: (expense: Omit<Expense, 'id' | 'createdAt'>) => void;
-  updateExpense: (id: string, updates: Partial<Expense>) => void;
-  deleteExpense: (id: string) => void;
-  
-  // Resource helpers
   addResource: (resource: Omit<Resource, 'id' | 'createdAt'>) => void;
   updateResource: (id: string, updates: Partial<Resource>) => void;
   deleteResource: (id: string) => void;
-  
-  // Goal helpers
-  addGoal: (goal: Omit<Goal, 'id'>) => void;
-  updateGoal: (id: string, updates: Partial<Goal>) => void;
-  deleteGoal: (id: string) => void;
-  
-  // Study session helpers
-  recordStudySession: (session: Omit<StudySession, 'id'>) => void;
-  
-  // Settings helpers
-  updateSettings: (settings: Partial<Settings>) => void;
-  
-  // Meta helpers
-  completeOnboarding: () => void;
-  
-  // Utility helpers
-  getSubjectById: (id: string) => Subject | undefined;
-  getTasksBySubject: (subjectId: string) => Task[];
-  getTodaysTasks: () => Task[];
-  getUpcomingExams: (days?: number) => Exam[];
-  getDailyStudyProgress: () => number;
-  getWeeklyTaskProgress: () => number;
+  addSubject: (subject: Omit<Subject, 'id'>) => void;
+  updateSubject: (id: string, updates: Partial<Subject>) => void;
+  deleteSubject: (id: string) => void;
+  updateSettings: (updates: Partial<Settings>) => void;
+  archiveOldTasks: (days: number) => number;
+  exportData: () => Promise<boolean>;
+  importData: () => Promise<boolean>;
+  resetData: () => void;
 }
 
-// Create context
-const AppContext = createContext<AppContextType | undefined>(undefined);
+export const AppContext = createContext<AppContextType>({} as AppContextType);
 
-// Generate unique ID
-const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+let lastId = 0;
+/** Time based, and still unique when two items are made in the same millisecond. */
+function newId(): string {
+  lastId = Math.max(Date.now(), lastId + 1);
+  return String(lastId);
+}
 
-// Provider component
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, dispatch] = useReducer(appReducer, initialState);
+  const [data, dispatch] = useReducer(reducer, initialData);
+  const [hydrated, setHydrated] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const seenBadges = useRef<Set<string> | null>(null);
 
-  // Load data from storage on mount
+  // Load once. Nothing renders or saves until this is done, so the empty
+  // starting state can never overwrite what is on disk.
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored) {
-          const parsedState = JSON.parse(stored);
-          // Merge with initial state to ensure all keys exist
-          dispatch({
-            type: 'SET_STATE',
-            payload: { ...initialState, ...parsedState },
-          });
+    loadData()
+      .then((saved) => {
+        seenBadges.current = new Set(saved.achievements.unlocked);
+        dispatch({ type: 'LOAD', data: saved });
+        if (saved.settings.autoArchive) {
+          dispatch({ type: 'ARCHIVE_TASKS', days: saved.settings.archiveDays, now: new Date() });
         }
-      } catch (error) {
-        console.error('Failed to load app data:', error);
-      }
-    };
-    loadData();
+        setHydrated(true);
+      })
+      .catch((error) => {
+        console.error('Could not load saved data', error);
+        Alert.alert('Could not load your data', 'Please close the app and open it again.');
+      });
   }, []);
 
-  // Save data to storage when state changes
   useEffect(() => {
-    const saveData = async () => {
-      try {
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (error) {
-        console.error('Failed to save app data:', error);
-      }
-    };
+    if (!hydrated) return;
+    saveData(data).catch((error) => console.error('Could not save data', error));
+  }, [data, hydrated]);
 
-    // Debounce saves
-    const timeoutId = setTimeout(saveData, 500);
-    return () => clearTimeout(timeoutId);
-  }, [state]);
-
-  // Handle app state changes (background/foreground)
+  // "Today" and the streak depend on the date, so refresh them on resume.
   useEffect(() => {
-    const subscription = RNAppState.addEventListener('change', async (nextAppState) => {
-      if (nextAppState === 'active') {
-        // Refresh data when app comes to foreground
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      setNow(new Date());
+      if (data.settings.autoArchive) {
+        dispatch({ type: 'ARCHIVE_TASKS', days: data.settings.archiveDays, now: new Date() });
       }
     });
+    return () => subscription.remove();
+  }, [data.settings.autoArchive, data.settings.archiveDays]);
 
-    return () => subscription?.remove();
-  }, []);
+  const { tasks, exams } = data;
+  const { notifications, taskReminderMinutes } = data.settings;
+  useEffect(() => {
+    if (!hydrated) return;
+    void syncReminders(plannedReminders(tasks, exams, { notifications, taskReminderMinutes }));
+  }, [hydrated, tasks, exams, notifications, taskReminderMinutes]);
 
-  // ==================== Task Helpers ====================
-  const addTask = useCallback((task: Omit<Task, 'id' | 'createdAt'>) => {
-    const newTask: Task = {
-      ...task,
-      id: generateId(),
-      createdAt: new Date().toISOString(),
-      completed: false,
-      archived: false,
-      progress: task.progress || 0,
-      priority: task.priority || 'medium',
-    };
-    dispatch({ type: 'ADD_TASK', payload: newTask });
+  useEffect(() => {
+    const seen = seenBadges.current;
+    if (!hydrated || !seen) return;
+    const fresh = data.achievements.unlocked.filter((id) => !seen.has(id));
+    if (fresh.length === 0) return;
+    fresh.forEach((id) => seen.add(id));
+    Alert.alert('Achievement unlocked! 🏆', fresh.map(achievementTitle).join(', '));
+  }, [data.achievements.unlocked, hydrated]);
+
+  const addTask = useCallback((task: NewTask) => {
+    dispatch({
+      type: 'ADD_TASK',
+      task: { ...task, id: newId(), createdAt: new Date().toISOString(), completed: false, archived: false },
+    });
   }, []);
 
   const updateTask = useCallback((id: string, updates: Partial<Task>) => {
-    dispatch({ type: 'UPDATE_TASK', payload: { id, updates } });
+    dispatch({ type: 'UPDATE_TASK', id, updates, now: new Date() });
   }, []);
 
-  const deleteTask = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_TASK', payload: id });
-  }, []);
-
-  const toggleTaskCompletion = useCallback((id: string) => {
-    dispatch({ type: 'TOGGLE_TASK_COMPLETION', payload: id });
-  }, []);
-
-  const completeTask = useCallback((id: string) => {
-    dispatch({ type: 'TOGGLE_TASK_COMPLETION', payload: id });
-  }, []);
-
-  // ==================== Subject Helpers ====================
-  const addSubject = useCallback((subject: Omit<Subject, 'id'>) => {
-    dispatch({
-      type: 'ADD_SUBJECT',
-      payload: { ...subject, id: generateId() },
-    });
-  }, []);
-
-  const updateSubject = useCallback((id: string, updates: Partial<Subject>) => {
-    dispatch({ type: 'UPDATE_SUBJECT', payload: { id, updates } });
-  }, []);
-
-  const deleteSubject = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_SUBJECT', payload: id });
-  }, []);
-
-  // ==================== Schedule Helpers ====================
-  const addClassSession = useCallback((session: Omit<ClassSession, 'id'>) => {
-    dispatch({
-      type: 'ADD_CLASS_SESSION',
-      payload: { ...session, id: generateId() },
-    });
-  }, []);
-
-  const updateClassSession = useCallback((id: string, updates: Partial<ClassSession>) => {
-    dispatch({ type: 'UPDATE_CLASS_SESSION', payload: { id, updates } });
-  }, []);
-
-  const deleteClassSession = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_CLASS_SESSION', payload: id });
-  }, []);
-
-  // ==================== Exam Helpers ====================
-  const addExam = useCallback((exam: Omit<Exam, 'id' | 'createdAt'>) => {
-    dispatch({
-      type: 'ADD_EXAM',
-      payload: {
-        ...exam,
-        id: generateId(),
-        createdAt: new Date().toISOString(),
-      },
-    });
-  }, []);
-
-  const updateExam = useCallback((id: string, updates: Partial<Exam>) => {
-    dispatch({ type: 'UPDATE_EXAM', payload: { id, updates } });
-  }, []);
-
-  const deleteExam = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_EXAM', payload: id });
-  }, []);
-
-  // ==================== Expense Helpers ====================
-  const addExpense = useCallback((expense: Omit<Expense, 'id' | 'createdAt'>) => {
-    dispatch({
-      type: 'ADD_EXPENSE',
-      payload: {
-        ...expense,
-        id: generateId(),
-        createdAt: new Date().toISOString(),
-      },
-    });
-  }, []);
-
-  const updateExpense = useCallback((id: string, updates: Partial<Expense>) => {
-    dispatch({ type: 'UPDATE_EXPENSE', payload: { id, updates } });
-  }, []);
-
-  const deleteExpense = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_EXPENSE', payload: id });
-  }, []);
-
-  // ==================== Resource Helpers ====================
-  const addResource = useCallback((resource: Omit<Resource, 'id' | 'createdAt'>) => {
-    dispatch({
-      type: 'ADD_RESOURCE',
-      payload: {
-        ...resource,
-        id: generateId(),
-        createdAt: new Date().toISOString(),
-      },
-    });
-  }, []);
-
-  const updateResource = useCallback((id: string, updates: Partial<Resource>) => {
-    dispatch({ type: 'UPDATE_RESOURCE', payload: { id, updates } });
-  }, []);
-
-  const deleteResource = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_RESOURCE', payload: id });
-  }, []);
-
-  // ==================== Goal Helpers ====================
-  const addGoal = useCallback((goal: Omit<Goal, 'id'>) => {
-    dispatch({
-      type: 'ADD_GOAL',
-      payload: { ...goal, id: generateId() },
-    });
-  }, []);
-
-  const updateGoal = useCallback((id: string, updates: Partial<Goal>) => {
-    dispatch({ type: 'UPDATE_GOAL', payload: { id, updates } });
-  }, []);
-
-  const deleteGoal = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_GOAL', payload: id });
-  }, []);
-
-  // ==================== Study Session Helpers ====================
-  const recordStudySession = useCallback((session: Omit<StudySession, 'id'>) => {
-    dispatch({
-      type: 'RECORD_STUDY_SESSION',
-      payload: { ...session, id: generateId() },
-    });
-  }, []);
-
-  // ==================== Settings Helpers ====================
-  const updateSettings = useCallback((settings: Partial<Settings>) => {
-    dispatch({ type: 'UPDATE_SETTINGS', payload: settings });
-  }, []);
-
-  // ==================== Meta Helpers ====================
-  const completeOnboarding = useCallback(() => {
-    dispatch({ type: 'SET_ONBOARDING_COMPLETE', payload: true });
-  }, []);
-
-  // ==================== Utility Helpers ====================
-  const getSubjectById = useCallback(
-    (id: string) => state.subjects.find((s) => s.id === id),
-    [state.subjects]
-  );
-
-  const getTasksBySubject = useCallback(
-    (subjectId: string) => state.tasks.filter((t) => t.subjectId === subjectId),
-    [state.tasks]
-  );
-
-  const getTodaysTasks = useCallback(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    return state.tasks.filter((task) => {
-      if (!task.dueDate || task.archived) return false;
-      const dueDate = new Date(task.dueDate);
-      return dueDate >= today && dueDate < tomorrow && !task.completed;
-    });
-  }, [state.tasks]);
-
-  const getUpcomingExams = useCallback(
-    (days = 7) => {
-      const now = new Date();
-      const future = new Date();
-      future.setDate(future.getDate() + days);
-
-      return state.exams
-        .filter((exam) => {
-          const examDate = new Date(exam.date);
-          return examDate >= now && examDate <= future && !exam.completed;
-        })
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const toggleTaskCompletion = useCallback(
+    (id: string) => {
+      const task = data.tasks.find((t) => t.id === id);
+      if (task) updateTask(id, { completed: !task.completed });
     },
-    [state.exams]
+    [data.tasks, updateTask],
   );
 
-  const getDailyStudyProgress = useCallback(() => {
-    if (state.settings.dailyGoalMinutes === 0) return 0;
-    return Math.min(
-      (state.stats.todayStudyTime / state.settings.dailyGoalMinutes) * 100,
-      100
-    );
-  }, [state.stats.todayStudyTime, state.settings.dailyGoalMinutes]);
-
-  const getWeeklyTaskProgress = useCallback(() => {
-    if (state.settings.weeklyTaskGoal === 0) return 0;
-    return Math.min(
-      (state.stats.weeklyTasksCompleted / state.settings.weeklyTaskGoal) * 100,
-      100
-    );
-  }, [state.stats.weeklyTasksCompleted, state.settings.weeklyTaskGoal]);
-
-  // Memoized context value
-  const value = useMemo<AppContextType>(
-    () => ({
-      ...state,
-      dispatch,
-      addTask,
-      updateTask,
-      deleteTask,
-      toggleTaskCompletion,
-      completeTask,
-      addSubject,
-      updateSubject,
-      deleteSubject,
-      addClassSession,
-      updateClassSession,
-      deleteClassSession,
-      addExam,
-      updateExam,
-      deleteExam,
-      addExpense,
-      updateExpense,
-      deleteExpense,
-      addResource,
-      updateResource,
-      deleteResource,
-      addGoal,
-      updateGoal,
-      deleteGoal,
-      recordStudySession,
-      updateSettings,
-      completeOnboarding,
-      getSubjectById,
-      getTasksBySubject,
-      getTodaysTasks,
-      getUpcomingExams,
-      getDailyStudyProgress,
-      getWeeklyTaskProgress,
-    }),
-    [
-      state,
-      addTask,
-      updateTask,
-      deleteTask,
-      toggleTaskCompletion,
-      completeTask,
-      addSubject,
-      updateSubject,
-      deleteSubject,
-      addClassSession,
-      updateClassSession,
-      deleteClassSession,
-      addExam,
-      updateExam,
-      deleteExam,
-      addExpense,
-      updateExpense,
-      deleteExpense,
-      addResource,
-      updateResource,
-      deleteResource,
-      addGoal,
-      updateGoal,
-      deleteGoal,
-      recordStudySession,
-      updateSettings,
-      completeOnboarding,
-      getSubjectById,
-      getTasksBySubject,
-      getTodaysTasks,
-      getUpcomingExams,
-      getDailyStudyProgress,
-      getWeeklyTaskProgress,
-    ]
+  const recordStudySession = useCallback(
+    (focus: FocusRecord) => {
+      setNow(new Date());
+      dispatch({
+        type: 'RECORD_SESSION',
+        session: {
+          id: focus.sessionId,
+          timestamp: new Date(focus.endedAt).toISOString(),
+          duration: focus.minutes,
+          taskId: focus.taskId ?? undefined,
+          subject: data.tasks.find((t) => t.id === focus.taskId)?.subject || undefined,
+        },
+      });
+    },
+    [data.tasks],
   );
 
+  const archiveOldTasks = useCallback(
+    (days: number) => {
+      const action = { type: 'ARCHIVE_TASKS' as const, days, now: new Date() };
+      const archived = (list: Task[]) => list.filter((t) => t.archived).length;
+      const count = Math.max(0, archived(reducer(data, action).tasks) - archived(data.tasks));
+      dispatch(action);
+      return count;
+    },
+    [data],
+  );
+
+  const exportData = useCallback(async () => {
+    try {
+      const at = new Date();
+      await shareTextFile(`make-it-backup-${dayKey(at)}.json`, buildBackup(data, at));
+      dispatch({ type: 'SET_LAST_BACKUP', at: at.toISOString() });
+      return true;
+    } catch (error) {
+      console.error('Export failed', error);
+      Alert.alert('Export failed', 'Your data could not be exported.');
+      return false;
+    }
+  }, [data]);
+
+  const importData = useCallback(async () => {
+    try {
+      const text = await pickTextFile();
+      if (text === null) return false;
+      const restored = parseBackup(text);
+      seenBadges.current = new Set(restored.achievements.unlocked);
+      dispatch({ type: 'LOAD', data: restored });
+      return true;
+    } catch (error) {
+      Alert.alert('Import failed', error instanceof Error ? error.message : 'That file could not be read.');
+      return false;
+    }
+  }, []);
+
+  const resetData = useCallback(() => {
+    seenBadges.current = new Set();
+    dispatch({ type: 'RESET' });
+  }, []);
+
+  const value = useMemo<AppContextType>(() => {
+    const weeklyStudyByDay = weekMinutesByDay(data.streaks, now);
+    return {
+      ...data,
+      streaks: { ...data.streaks, current: activeStreak(data.streaks, now) },
+      stats: {
+        ...data.stats,
+        todayStudyTime: minutesOn(data.streaks, now),
+        weeklyStudyByDay,
+        weeklyStudyTime: weeklyStudyByDay.reduce((sum, minutes) => sum + minutes, 0),
+        weeklyTasksCompleted: tasksCompletedThisWeek(data.tasks, now),
+      },
+      addTask,
+      updateTask,
+      toggleTaskCompletion,
+      recordStudySession,
+      archiveOldTasks,
+      exportData,
+      importData,
+      resetData,
+      deleteTask: (id) => dispatch({ type: 'DELETE_TASK', id }),
+      addExam: (exam) =>
+        dispatch({
+          type: 'ADD_EXAM',
+          exam: { ...exam, id: newId(), createdAt: new Date().toISOString(), completed: false },
+        }),
+      updateExam: (id, updates) => dispatch({ type: 'UPDATE_EXAM', id, updates }),
+      deleteExam: (id) => dispatch({ type: 'DELETE_EXAM', id }),
+      addResource: (resource) =>
+        dispatch({
+          type: 'ADD_RESOURCE',
+          resource: { ...resource, id: newId(), createdAt: new Date().toISOString() },
+        }),
+      updateResource: (id, updates) => dispatch({ type: 'UPDATE_RESOURCE', id, updates }),
+      deleteResource: (id) => dispatch({ type: 'DELETE_RESOURCE', id }),
+      addSubject: (subject) => dispatch({ type: 'ADD_SUBJECT', subject: { ...subject, id: newId() } }),
+      updateSubject: (id, updates) => dispatch({ type: 'UPDATE_SUBJECT', id, updates }),
+      deleteSubject: (id) => dispatch({ type: 'DELETE_SUBJECT', id }),
+      updateSettings: (updates) => dispatch({ type: 'UPDATE_SETTINGS', updates }),
+    };
+  }, [data, now, addTask, updateTask, toggleTaskCompletion, recordStudySession, archiveOldTasks, exportData, importData, resetData]);
+
+  if (!hydrated) return null;
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
-
-// Custom hook to use the context
-export const useApp = (): AppContextType => {
-  const context = useContext(AppContext);
-  if (!context) {
-    throw new Error('useApp must be used within an AppProvider');
-  }
-  return context;
-};
-
-// Export context for direct access if needed
-export { AppContext };

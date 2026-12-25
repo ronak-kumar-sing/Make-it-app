@@ -1,146 +1,86 @@
-# Make-it: Productivity & Study Companion 📚✅
+# Make-it
 
-## Overview
+[![CI](https://github.com/ronak-kumar-sing/Make-it-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ronak-kumar-sing/Make-it-app/actions/workflows/ci.yml)
 
-Make-it is a comprehensive productivity and study companion designed to help students and professionals maximize their efficiency and track their academic progress. Built with React Native and Expo, this cross-platform mobile application offers a suite of powerful features to manage tasks, monitor study habits, and improve learning outcomes.
+A study planner for students: tasks, exams, a Pomodoro timer and study streaks in one app, built with React Native and Expo. Everything is stored on the device. AI study notes are optional and use your own Gemini API key.
 
-🚀 **NEW: AI-Powered Study Resources with Google Gemini 2.0** - Generate custom study materials, notes, and flashcards with cutting-edge AI technology!
+Built by [Ronak Kumar Singh](https://github.com/ronak-kumar-sing).
 
-🚀 **NEW: AI-Powered Study Resources with Google Gemini 2.0** - Generate custom study materials, notes, and flashcards with cutting-edge AI technology!
+| Dashboard | Tasks | Focus timer | Streaks |
+| --- | --- | --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Task list](docs/screenshots/tasks.png) | ![Focus timer](docs/screenshots/timer.png) | ![Study streaks](docs/screenshots/streaks.png) |
 
-![Make-it App](https://github.com/ronak-kumar-sing/Make-it-app/raw/main/assets/images/adaptive-icon.png)
+Screenshots are from the web build with sample data.
 
-## ✨ Features
+## Features
 
-### 📋 Task Management
-- Create, organize, and prioritize tasks
-- Set deadlines and reminders with customizable time options
-- Track completion status with automatic archiving of completed past-due tasks
-- Categorize tasks by subject or project
+- **Tasks** with subject, priority, due date and time, progress, filters and archiving.
+- **Reminders** for tasks and exams, as local notifications.
+- **Focus timer** with short and long breaks. It stores the end time, so it stays correct after the app has been closed.
+- **Streaks and analytics:** a daily study goal, a calendar of study days and charts by day, subject and hour.
+- **Exams** with a countdown, and **resources** for notes, files and links.
+- **Achievements** for streaks, study time, tasks and focus sessions.
+- **AI study notes and flashcards** from a topic you type (Gemini).
+- **Backup** to a JSON file and restore from it.
+- Light and dark themes.
 
-### 🗄️ Smart Task Management
-- Automatic archiving of completed tasks that are past their due date
-- Configurable retention periods for tasks
-- Clean interface with archived tasks hidden by default
-- Manual and automatic archive options
+## Run it
 
-### ⏱️ Study Timer
-- Pomodoro technique implementation
-- Background timer functionality - keeps running when the app is minimized or screen is off
-- Persistent timer notification with real-time updates in the notification bar
-- Customizable work/break intervals
-- Session tracking and statistics
-- Focus mode to minimize distractions
+You need Node.js 22 and npm.
 
-### 📊 Analytics Dashboard
-- Visualize study patterns and productivity trends
-- Track daily, weekly, and monthly progress
-- Identify peak productivity times
-- Monitor completion rates and efficiency
+```bash
+git clone https://github.com/ronak-kumar-sing/Make-it-app.git
+cd Make-it-app
+npm ci
+npm run web       # in a browser
+npm run android   # on a device or emulator (needs Android Studio and JDK 17)
+```
 
-### 🔥 Streak System
-- Build and maintain daily study habits
-- Calendar view of your consistency
+On the web, reminders are off and the API key is forgotten on reload.
 
-### 🧠 AI-Powered Study Resources
-- Generate study materials with Google Gemini API 2.0
-- AI-created notes and flashcards
-- Topic-specific visual aids and explanations
-- Personalized learning content
-- Motivational notifications and achievements
-- Visual progress indicators
+### AI features (optional)
 
-### 📝 Exam Management
-- Schedule and prepare for upcoming exams
-- Track study progress for specific subjects
-- Set study goals tied to exam dates
-- Resource organization for test preparation
+Create a key in [Google AI Studio](https://aistudio.google.com/apikey), then enter it in the app under **Settings > AI Features**. It is kept in the device's secure storage and is not part of backups. The topic you type is sent to Google.
 
-### 🏆 Achievements System
-- Unlock rewards for consistent study habits
-- Badge collection for completed milestones
-- Progress tracking toward long-term goals
-- Motivational feedback to encourage persistence
+While developing you can use a file instead:
 
-### 📚 Resource Management
-- Organize study materials and references
-- Import and access documents within the app
-- Share resources with study groups
-- Tag and categorize learning materials
+```bash
+cp .env.example .env.local
+# .env.local
+EXPO_PUBLIC_GEMINI_API_KEY=your-gemini-api-key
+```
 
-## 🚀 Technology Stack
+Release builds ignore this variable, so your key is not shipped inside an APK.
 
-- **Framework**: React Native with Expo
-- **Navigation**: React Navigation with Expo Router
-- **State Management**: Context API
-- **Data Persistence**: Async Storage
-- **UI Components**: Custom components with Reanimated for animations
-- **Charts & Visualization**: React Native Chart Kit
-- **Date Management**: date-fns
+## Check it
 
-## 📱 Supported Platforms
+```bash
+npm run typecheck
+npm run lint
+npm test
+```
 
-- iOS
-- Android
-- Web (responsive design)
+CI runs these three, a web export and an Android release build on every pull request.
 
-## 🛠️ Getting Started
+## Get an APK
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/ronak-kumar-sing/Make-it-app.git
-   cd Make-it
-   ```
+Open a successful run under [Actions](https://github.com/ronak-kumar-sing/Make-it-app/actions/workflows/ci.yml) and download the `make-it-apk` artifact (you need to be signed in to GitHub). The APK is for 64-bit devices and is signed with the Android debug key, which is fine for trying it out but not for the Play Store.
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
+## Layout
 
-3. Start the development server:
-   ```bash
-   npx expo start
-   ```
+```
+app/               Expo Router entry: providers and navigators
+src/screens/       One file per screen
+src/state/         Data types, reducer, storage and backup format
+src/timer/         Timer logic
+src/services/      Gemini, reminders, files and the API key
+__tests__/         Jest tests
+```
 
-4. Open the app in your preferred environment:
-   - iOS simulator
-   - Android emulator
-   - Scan QR code with Expo Go on your physical device
-   - Web browser
+The `android/` and `ios/` projects are not committed. Expo generates them from `app.json` (`npm run android` does it for you, or run `npx expo prebuild`).
 
-## 📖 Documentation
+## Not yet verified
 
-For more detailed information about the architecture, components, and API integrations, please refer to our [Documentation](https://github.com/ronak-kumar-sing/Make-it-app/wiki).
-
-## 🔄 Roadmap(Upcoming feature)
-
-- Cloud sync across multiple devices
-- Study group collaboration features
-- AI-powered study recommendations
-- Integration with calendar applications
-- Dark/light theme customization
-- Offline mode enhancements
-
-## 👥 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- [Expo](https://expo.dev) for their excellent development platform
-- All open source contributors whose libraries make this project possible
-- Our beta testers for their valuable feedback and suggestions
-
-## 📧 Contact
-
-For questions, feedback, or support, please open an issue or contact the maintainers at [example@email.com](mailto:example@email.com).
+- Reminders, the timer alert and file attachments on a physical phone.
+- AI requests against the live Gemini API (tests use a fake server).
+- iOS: no iOS build has been made.
