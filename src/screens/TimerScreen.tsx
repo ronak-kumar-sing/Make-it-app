@@ -13,9 +13,9 @@ import {
   initializeTimerState,
   registerTimerBackgroundTask,
   unregisterTimerBackgroundTask
-} from '../../src/services/TimerBackgroundTask';
+} from '../services/TimerBackgroundTask';
 // Corrected import path
-import { cancelTimerNotification, sendTimerCompletionNotification, showTimerNotification } from '../../src/services/NotificationService';
+import { cancelTimerNotification, sendTimerCompletionNotification, showTimerNotification } from '../services/NotificationService';
 
 const formatTime = (seconds: number) => {
   const mins = Math.floor(seconds / 60);

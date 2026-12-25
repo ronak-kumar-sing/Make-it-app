@@ -6,7 +6,7 @@ import {
   hasRequestedPermissions,
   PermissionStatuses,
   requestAllPermissions
-} from '../../src/services/PermissionsManager';
+} from '../services/PermissionsManager';
 
 interface PermissionsInitializerProps {
   onPermissionsInitialized?: (statuses: PermissionStatuses) => void;

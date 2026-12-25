@@ -15,28 +15,27 @@ import { registerTimerBackgroundTask } from '../src/services/TimerBackgroundTask
 import { verifyDataIntegrity } from '../src/utils/DataIntegrity';
 
 // Screens
-import AchievementsScreen from './screens/AchievementsScreen';
-import AddTaskScreen from './screens/AddTaskScreen';
-import AnalyticsScreen from './screens/AnalyticsScreen';
-import DashboardScreen from './screens/DashboardScreen';
-import ExamsScreen from './screens/ExamsScreen';
-import HomeScreen from './screens/HomeScreen';
-import OnboardingScreen from './screens/OnboardingScreen';
-import PermissionsTestScreen from './screens/PermissionsTestScreen';
-import ResourcesScreen from './screens/ResourcesScreen';
-import SettingsScreen from './screens/SettingsScreen';
-import StreaksScreen from './screens/StreaksScreen';
-import TaskDetailScreen from './screens/TaskDetailScreen';
-import TasksScreen from './screens/TasksScreen';
-import TimerScreen from './screens/TimerScreen';
+import AchievementsScreen from '../src/screens/AchievementsScreen';
+import AddTaskScreen from '../src/screens/AddTaskScreen';
+import AnalyticsScreen from '../src/screens/AnalyticsScreen';
+import ExamsScreen from '../src/screens/ExamsScreen';
+import HomeScreen from '../src/screens/HomeScreen';
+import OnboardingScreen from '../src/screens/OnboardingScreen';
+import PermissionsTestScreen from '../src/screens/PermissionsTestScreen';
+import ResourcesScreen from '../src/screens/ResourcesScreen';
+import SettingsScreen from '../src/screens/SettingsScreen';
+import StreaksScreen from '../src/screens/StreaksScreen';
+import TaskDetailScreen from '../src/screens/TaskDetailScreen';
+import TasksScreen from '../src/screens/TasksScreen';
+import TimerScreen from '../src/screens/TimerScreen';
 
 // Context
-import ArchiveTaskInitializer from './components/ArchiveTaskInitializer';
-import DataSyncProvider from './components/DataSyncProvider';
-import NotificationInitializer from './components/NotificationInitializer';
-import PermissionsInitializer from './components/PermissionsInitializer';
-import { AppProvider } from './context/AppContext';
-import { ThemeProvider, useTheme } from './context/ThemeContext';
+import ArchiveTaskInitializer from '../src/components/ArchiveTaskInitializer';
+import DataSyncProvider from '../src/components/DataSyncProvider';
+import NotificationInitializer from '../src/components/NotificationInitializer';
+import PermissionsInitializer from '../src/components/PermissionsInitializer';
+import { AppProvider } from '../src/context/AppContext';
+import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
